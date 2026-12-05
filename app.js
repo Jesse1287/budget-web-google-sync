@@ -99,6 +99,8 @@ let editTarget = null;
 let savingsData = null;
 let savingsMode = 'deposit';
 let ccData = [];
+let ccActive = '';          // a card id as a string, or 'all' for the readout
+let ccSummary = null;       // envelope balances, for "if paid today"
 let ccPayCard = null;
 let ccEditTarget = null;
 let ccSplitTarget = null;
@@ -1533,7 +1535,7 @@ function setCcStatus(cardId, msg, cls) {
 // Category pickers on the card page use the same list as the checking tabs.
 function ccCatOptions(selected) {
   const list = categories.filter(c => c !== REVIEW_CAT);
-  return '<option value="">— none (goes to "Credit Card") —</option>' +
+  return '<option value="">— none —</option>' +
     list.map(c => `<option value="${esc(c)}" ${c === selected ? 'selected' : ''}>${esc(c)}</option>`).join('');
 }
 
@@ -1559,17 +1561,82 @@ function ccChargeRow(cardId, ch) {
     `<td class="text-end text-nowrap">${actions}</td></tr>`;
 }
 
+// What each checking category would hold if this card's unpaid charges were
+// paid off right now: the envelope balance minus the unpaid charges tagged to
+// it. Money already paid is already out of the envelope, so only the unpaid
+// part counts. The backend does the per-charge slice walk, so this always
+// matches what "Pay card" would actually debit.
+function ccEnvelopeMap() {
+  const map = new Map();
+  ((ccSummary && ccSummary.envelopes) || []).forEach(e => {
+    if (e.available !== null && e.available !== undefined) map.set(e.name, e.available);
+  });
+  return map;
+}
+
+function ccImpactRows(card) {
+  const env = ccEnvelopeMap();
+  return (card.by_category || [])
+    .filter(r => r.unpaid > 0)
+    .map(r => {
+      const now = env.has(r.category) ? env.get(r.category) : null;
+      return {
+        category: r.category,
+        unpaid: r.unpaid,
+        now: now,
+        after: now === null ? null : r2(now - r.unpaid),
+      };
+    })
+    .sort((a, b) => b.unpaid - a.unpaid);
+}
+
+function ccCardImpactHtml(card) {
+  const rows = ccImpactRows(card);
+  if (!rows.length) return '';
+  return `<div class="border rounded p-2 mb-3">
+    <div class="small text-muted mb-1">If this card were paid today, these categories would end up at:</div>
+    <div class="d-flex flex-column gap-1">
+      ${rows.map(r => `<div class="d-flex justify-content-between align-items-baseline gap-2 small flex-wrap">
+        <span>${esc(r.category)} <span class="text-muted">(${r.now === null ? 'no envelope' : 'now ' + fmt(r.now) + ' · ' + fmt(-r.unpaid) + ' on this card'})</span></span>
+        <strong class="${r.after !== null && r.after < 0 ? 'neg' : ''}">${r.after === null ? '—' : fmt(r.after)}</strong>
+      </div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function ccPaymentsHtml(card) {
+  const rows = card.payments || [];
+  const body = rows.length
+    ? rows.map(p => `<tr><td>${p.date}</td><td class="text-end">${fmt(p.amount)}</td></tr>`).join('')
+    : '<tr><td colspan="2" class="text-muted small">No payments yet.</td></tr>';
+  return `<details class="mt-3">
+    <summary class="small text-muted">Payments (${rows.length})</summary>
+    <table class="table table-sm mb-0 mt-2" style="max-width:420px">
+      <thead><tr><th>Date</th><th class="text-end">Amount</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table>
+    <p class="small text-muted mt-2 mb-0">Each payment is one expense in <strong>Transactions</strong>, split across the categories its charges were tagged with. Delete it there to put those charges back to unpaid.</p>
+  </details>`;
+}
+
 function ccCardHtml(c) {
-  const rows = c.charges.length
-    ? c.charges.map(ch => ccChargeRow(c.id, ch)).join('')
-    : '<tr><td colspan="6" class="text-muted small">No charges yet. Add one above.</td></tr>';
+  const toPay = c.charges.filter(ch => ch.status !== 'paid');
+  const paid = c.charges.filter(ch => ch.status === 'paid');
+  const total = r2((c.paid_total || 0) + (c.owed || 0));
+  const pct = total > 0 ? Math.round((c.paid_total / total) * 100) : 0;
   const owed = c.owed > 0
     ? `<div class="fs-4 fw-bold neg">${fmt(c.owed)}</div><div class="small text-muted">still owed</div>`
     : `<div class="fs-4 fw-bold pos">${fmt(0)}</div><div class="small text-success">All caught up ✓</div>`;
+  const payRows = toPay.length
+    ? toPay.map(ch => ccChargeRow(c.id, ch)).join('')
+    : '<tr><td colspan="6" class="text-muted small">Nothing to pay — new charges show up here.</td></tr>';
+  const paidRows = paid.length
+    ? paid.map(ch => ccChargeRow(c.id, ch)).join('')
+    : '<tr><td colspan="6" class="text-muted small">No paid charges yet.</td></tr>';
   return `<div class="card mb-3" data-card="${c.id}">
     <div class="card-body">
       <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-        <div class="input-group input-group-sm" style="max-width:300px">
+        <div class="input-group input-group-sm" style="max-width:320px">
           <span class="input-group-text">Card</span>
           <input class="form-control cc-name" value="${esc(c.name)}" aria-label="Card name">
           <button class="btn btn-outline-primary cc-rename" type="button" data-card="${c.id}">Save</button>
@@ -1582,6 +1649,16 @@ function ccCardHtml(c) {
           </div>
         </div>
       </div>
+      <div class="mb-2">
+        <div class="progress" style="height:8px" role="progressbar" aria-label="Charges paid so far" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-bar bg-success" style="width:${pct}%"></div>
+        </div>
+        <div class="d-flex justify-content-between small text-muted mt-1 flex-wrap gap-2">
+          <span>${c.paid_total > 0 ? fmt(c.paid_total) + ' paid of ' + fmt(total) : 'Nothing paid yet'}</span>
+          <span>${c.last_payment_date ? 'Last payment ' + c.last_payment_date : ''}</span>
+        </div>
+      </div>
+      ${ccCardImpactHtml(c)}
       <form class="row g-2 align-items-end cc-charge-form" data-card="${c.id}">
         <div class="col-6 col-md-2">
           <label class="form-label small mb-0">Date</label>
@@ -1591,35 +1668,123 @@ function ccCardHtml(c) {
           <label class="form-label small mb-0">What</label>
           <input type="text" class="form-control form-control-sm cc-desc" placeholder="Groceries" required>
         </div>
-        <div class="col-4 col-md-2">
+        <div class="col-6 col-md-2">
           <label class="form-label small mb-0">Amount</label>
           <input type="number" step="0.01" min="0.01" class="form-control form-control-sm cc-amount" placeholder="0.00" required>
         </div>
-        <div class="col-4 col-md-3">
+        <div class="col-6 col-md-3">
           <label class="form-label small mb-0">Category</label>
           <select class="form-select form-select-sm cc-cat">${ccCatOptions('')}</select>
         </div>
-        <div class="col-4 col-md-2 d-grid">
+        <div class="col-12 col-md-2 d-grid">
           <button class="btn btn-outline-primary btn-sm" type="submit">Add charge</button>
         </div>
         <div class="col-12"><span class="small cc-status"></span></div>
       </form>
-      <div class="table-responsive mt-2">
-        <table class="table table-sm mb-0">
+      <h6 class="mt-3 mb-1">To pay <span class="badge bg-danger">${toPay.length}</span></h6>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0 cc-table">
           <thead><tr><th>Date</th><th>What</th><th>Category</th><th class="text-end">Amount</th><th>Status</th><th></th></tr></thead>
-          <tbody>${rows}</tbody>
+          <tbody>${payRows}</tbody>
         </table>
       </div>
+      <details class="mt-3">
+        <summary class="small text-muted">Paid — history (${paid.length})</summary>
+        <div class="table-responsive mt-2">
+          <table class="table table-sm mb-0 cc-table text-muted">
+            <thead><tr><th>Date</th><th>What</th><th>Category</th><th class="text-end">Amount</th><th>Status</th><th></th></tr></thead>
+            <tbody>${paidRows}</tbody>
+          </table>
+        </div>
+      </details>
+      ${ccPaymentsHtml(c)}
+    </div>
+  </div>`;
+}
+
+// The combined readout: every category that still has money on a card, and
+// what it would hold if all of them were paid right now.
+function ccReadoutRows() {
+  const env = ccEnvelopeMap();
+  const map = new Map();
+  (ccData || []).forEach(card => {
+    (card.by_category || []).forEach(r => {
+      if (!(r.unpaid > 0)) return;
+      let m = map.get(r.category);
+      if (!m) { m = { category: r.category, unpaid: 0, paid: 0, byCard: [] }; map.set(r.category, m); }
+      m.unpaid = r2(m.unpaid + r.unpaid);
+      m.paid = r2(m.paid + r.paid);
+      m.byCard.push(card.name + ' ' + fmt(r.unpaid));
+    });
+  });
+  return [...map.values()].map(m => {
+    const now = env.has(m.category) ? env.get(m.category) : null;
+    return {
+      category: m.category,
+      unpaid: m.unpaid,
+      paid: m.paid,
+      byCard: m.byCard,
+      now: now,
+      after: now === null ? null : r2(now - m.unpaid),
+    };
+  }).sort((a, b) => b.unpaid - a.unpaid);
+}
+
+function ccAllHtml() {
+  const cards = ccData || [];
+  const rows = ccReadoutRows();
+  if (!rows.length) {
+    return `<div class="card"><div class="card-body">
+      <h5>By category</h5>
+      <p class="small text-muted mb-0">${cards.length ? 'Every card is paid off, so each category is exactly what the Categories tab says. Add a charge and it will show up here.' : 'No cards yet. Add one above, then add its charges.'}</p>
+    </div></div>`;
+  }
+  const totalUnpaid = r2(rows.reduce((s, r) => s + r.unpaid, 0));
+  const totalPaid = r2(cards.reduce((s, c) => s + (c.paid_total || 0), 0));
+  const red = rows.filter(r => r.after !== null && r.after < 0);
+  const missing = rows.filter(r => r.now === null);
+  return `<div class="card mb-3">
+    <div class="card-body">
+      <h5 class="mb-1">If every card were paid today</h5>
+      <p class="text-muted small mb-3">The big number is what that checking category would really have left after paying off <strong>all</strong> card charges. Money already paid is not counted again — those categories were debited when each payment went through.</p>
+      ${red.length ? `<div class="alert alert-warning small"><strong>Paying all cards today would put ${red.length === 1 ? 'a category' : red.length + ' categories'} in the red:</strong> ${red.slice(0, 4).map(r => esc(r.category) + ' by ' + fmt(-r.after)).join(', ')}${red.length > 4 ? '…' : ''}. Pay part of a card, or move money first.</div>` : ''}
+      ${missing.length ? `<div class="alert alert-info small"><strong>No matching category:</strong> ${missing.map(r => esc(r.category)).join(', ')}. Those charges are untagged (or tagged with a name that no longer exists), so a payment would land in a "Credit Card" category you have not created. Tag them, or add that category.</div>` : ''}
+      <div>
+        ${rows.map(r => `<div class="cc-cat-row py-2 border-top">
+          <div class="d-flex justify-content-between align-items-baseline gap-2">
+            <div class="fw-semibold">${esc(r.category)}</div>
+            <div class="fs-5 fw-bold ${r.after !== null && r.after < 0 ? 'neg' : (r.after !== null ? 'pos' : 'text-muted')}">${r.after === null ? '—' : fmt(r.after)}</div>
+          </div>
+          <div class="small text-muted d-flex gap-3 flex-wrap">
+            <span>envelope ${r.now === null ? '—' : fmt(r.now)}</span>
+            <span class="neg">on cards ${fmt(-r.unpaid)}</span>
+            ${cards.length > 1 ? `<span>${r.byCard.map(esc).join(' · ')}</span>` : ''}
+          </div>
+        </div>`).join('')}
+      </div>
+      <div class="d-flex justify-content-between border-top pt-2 mt-1">
+        <span class="small text-muted">Total still on the cards</span>
+        <span class="fw-bold ${totalUnpaid > 0 ? 'neg' : ''}">${fmt(totalUnpaid)}</span>
+      </div>
+      <p class="small text-muted mt-2 mb-0">Already paid on these cards: ${fmt(totalPaid)}.</p>
     </div>
   </div>`;
 }
 
 async function loadCreditCards() {
   if (!categories.length) await loadCategories();
-  const cards = await api('/api/credit-cards');
+  const [cards, sum] = await Promise.all([api('/api/credit-cards'), api('/api/summary')]);
   ccData = cards;
+  ccSummary = sum;
+  const ids = cards.map(c => String(c.id));
+  if (!ccActive || (ccActive !== 'all' && !ids.includes(ccActive))) ccActive = ids[0] || 'all';
   $('cc-empty').classList.toggle('d-none', cards.length > 0);
-  $('cc-cards').innerHTML = cards.map(ccCardHtml).join('');
+  $('cc-tabs').innerHTML = cards.map(c =>
+    `<button type="button" class="nav-link${ccActive === String(c.id) ? ' active' : ''}" data-cc-tab="${c.id}">${esc(c.name)}</button>`
+  ).join('') + (cards.length ? `<button type="button" class="nav-link${ccActive === 'all' ? ' active' : ''}" data-cc-tab="all">By category</button>` : '');
+  $('cc-tabs').classList.toggle('d-none', cards.length === 0);
+  const card = cards.find(c => String(c.id) === ccActive);
+  $('cc-cards').innerHTML = (ccActive === 'all' || !card) ? ccAllHtml() : ccCardHtml(card);
 }
 
 function openCcPay(cardId) {
@@ -2591,10 +2756,19 @@ $('savings-setaside-form').addEventListener('submit', async e => {
 $('cc-add').addEventListener('click', async () => {
   const name = $('cc-new-name').value.trim();
   try {
-    await japi('/api/credit-cards', 'POST', { name: name || 'Credit card' });
+    const r = await japi('/api/credit-cards', 'POST', { name: name || 'Credit card' });
     $('cc-new-name').value = '';
+    ccActive = String(r.id); // open the new card's own tab
     await refreshApp();
   } catch (e) { alert(e.message); }
+});
+
+// Sub-tabs: one per card plus the combined "By category" readout.
+$('cc-tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-cc-tab]');
+  if (!b) return;
+  ccActive = b.dataset.ccTab;
+  loadCreditCards().catch(err => alert(err.message));
 });
 
 // Every card is rendered from one template, so the buttons and the add-charge
@@ -2891,7 +3065,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=23', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=24', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };

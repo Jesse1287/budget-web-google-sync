@@ -71,7 +71,29 @@ details > summary { list-style-position: inside; }
   }
   .tx-cat { max-width: none; width: 100%; }
   .tx-actions .btn { padding: .25rem .55rem; }
+
+  /* charges become cards too, so the category and actions stay readable */
+  .cc-table, .cc-table tbody { display: block; }
+  .cc-table thead { display: none; }
+  .cc-table tr {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem;
+    padding: .5rem .6rem; margin-bottom: .4rem;
+    border: 1px solid var(--bs-border-color); border-radius: .6rem;
+  }
+  .cc-table td { display: block; border: 0 !important; padding: 0 !important; }
+  .cc-table td:empty { display: none; }
+  .cc-table td:nth-child(1) { order: 3; font-size: .75rem; color: var(--bs-secondary-color); }
+  .cc-table td:nth-child(2) { order: 1; flex: 1 1 55%; font-weight: 600; word-break: break-word; }
+  .cc-table td:nth-child(3) { order: 4; flex: 1 1 100%; }
+  .cc-table td:nth-child(4) { order: 2; margin-left: auto; font-weight: 600; }
+  .cc-table td:nth-child(5) { order: 5; flex: 1 1 100%; font-size: .8rem; }
+  .cc-table td:nth-child(6) { order: 6; flex: 1 1 100%; display: flex; gap: .35rem; justify-content: flex-end; }
 }
+
+.cc-pills { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; gap: .25rem; }
+.cc-pills .nav-link { white-space: nowrap; padding: .35rem .7rem; font-size: .85rem; color: var(--bs-body-color); }
+.cc-pills .nav-link.active { color: #fff; }
+.cc-cat-row:first-child { border-top: 0 !important; }
 
 
 </style>
@@ -424,7 +446,7 @@ details > summary { list-style-position: inside; }
     <div class="card mb-3">
       <div class="card-body pb-2">
         <h5 class="mb-1">Credit cards</h5>
-        <p class="text-muted small mb-2">Put card purchases here as they happen. Nothing on this page touches your budget yet — the money only leaves checking when you press <strong>Pay card</strong>, which sends one expense to <strong>Transactions</strong>. Tag a charge with the category it belongs to (Food, Gas…) and the payment lands there; leave it untagged and it goes to a <strong>Credit Card</strong> category. A purchase that belongs to more than one category can be split.</p>
+        <p class="text-muted small mb-2">Put card purchases here as they happen. Nothing touches your budget until you press <strong>Pay card</strong>; then the payment comes out of the categories you tagged, and the card's tab shows what each category would really have left. Tag a charge with the category it belongs to (Food, Gas…); leave it untagged and it goes to a <strong>Credit Card</strong> category. A purchase that belongs to more than one category can be split.</p>
         <div class="d-flex gap-2 flex-wrap align-items-end">
           <div class="input-group input-group-sm" style="max-width:340px">
             <input id="cc-new-name" class="form-control" placeholder="New card name, e.g. VISA">
@@ -432,6 +454,7 @@ details > summary { list-style-position: inside; }
           </div>
           <span id="cc-empty" class="small text-muted d-none">No cards yet — name one above.</span>
         </div>
+        <div id="cc-tabs" class="nav nav-pills cc-pills mt-3 d-none"></div>
       </div>
     </div>
     <div id="cc-cards"></div>
@@ -547,7 +570,7 @@ details > summary { list-style-position: inside; }
               <button id="data-new" class="btn btn-outline-danger btn-sm">Start fresh</button>
             </div>
             <p class="small text-muted mt-2 mb-0">Import is for a <code>budget.db</code> from another copy of this app — an older version, or a different Google account. The file is checked first, the budget you have now is copied to Google Drive, and only then is it replaced.</p>
-            <p class="small text-muted mt-1 mb-0">App version 23</p>
+            <p class="small text-muted mt-1 mb-0">App version 24</p>
           </div>
         </div>
       </div>
@@ -876,8 +899,8 @@ details > summary { list-style-position: inside; }
 <script>window.SQLJS_BASE = "https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/";</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
-<script src="backend.js?v=23"></script>
-<script src="drive.js?v=23"></script>
-<script src="app.js?v=23"></script>
+<script src="backend.js?v=24"></script>
+<script src="drive.js?v=24"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
