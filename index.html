@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#17a2b8">
+<meta name="theme-color" content="#5a4ad1">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -503,6 +503,110 @@ select.bucket-retag:focus {
 #savings-modal .modal-content[data-mode="adjust"] { border-top: 4px solid #d99a1e; }
 #savings-modal .modal-content[data-mode="transfer"] { border-top: 4px solid #7a45c2; }
 
+
+/* ---------- app shell, page heads, shared pieces ---------- */
+:where(.btn, .form-control, .form-select, .input-group-text) { border-radius: 10px; }
+.app-head {
+  padding: .55rem .8rem; border-radius: 14px;
+  background: color-mix(in srgb, var(--bs-body-bg) 74%, transparent);
+  border: 1px solid var(--bs-border-color);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.balance-chip {
+  display: inline-flex; align-items: baseline; gap: .5rem;
+  padding: .28rem .85rem; border-radius: 999px; color: #fff;
+  background: linear-gradient(120deg, #5a4ad1 0%, #7a45c2 100%);
+  box-shadow: 0 10px 22px -12px rgba(90, 74, 209, .9);
+  font-variant-numeric: tabular-nums;
+}
+.balance-label { font-size: .66rem; text-transform: uppercase; letter-spacing: .11em; opacity: .82; font-weight: 700; }
+.balance-chip #balance { font-size: 1.02rem; font-weight: 800; letter-spacing: -.01em; }
+
+.card-header { background: color-mix(in srgb, var(--bs-body-bg) 86%, var(--bs-tertiary-bg)); border-bottom-color: var(--bs-border-color); }
+.page-head {
+  position: relative; display: flex; align-items: flex-end; justify-content: space-between;
+  gap: .75rem 1rem; flex-wrap: wrap; margin: .25rem 0 1rem; padding-left: .9rem;
+}
+.page-head::before {
+  content: ""; position: absolute; left: 0; top: .3rem; bottom: .25rem; width: 4px;
+  border-radius: 4px; background: var(--accent, var(--bs-primary));
+}
+.page-eyebrow {
+  font-size: .68rem; letter-spacing: .14em; text-transform: uppercase;
+  font-weight: 700; color: var(--accent, var(--bs-primary));
+}
+.page-title { font-size: 1.45rem; font-weight: 800; letter-spacing: -.02em; margin: .05rem 0 .15rem; }
+.page-sub { font-size: .85rem; color: var(--bs-secondary-color); margin: 0; max-width: 72ch; }
+.page-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+
+#tab-overview { --accent: var(--bk-4); }
+#tab-categories { --accent: var(--bk-2); }
+#tab-transactions { --accent: var(--bk-3); }
+#tab-review { --accent: var(--bk-1); }
+#tab-paychecks { --accent: var(--bk-6); }
+#tab-report { --accent: var(--bk-5); }
+#tab-settings { --accent: var(--bk-7); }
+#tab-help { --accent: var(--bk-3); }
+
+/* category dots and rows: the palette follows a category everywhere */
+.cat-name { display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; }
+.cat-name:not([class*="bk-c"]) { --bk: var(--bs-secondary-color); }
+.cat-name .bk-dot { width: .55rem; height: .55rem; box-shadow: none; }
+.cat-row > td:first-child { border-left: 3px solid var(--bk); }
+.cat-row td { border-bottom-color: var(--bs-border-color); }
+.review-row > td:first-child { border-left: 3px solid var(--bk-1); }
+
+select.tx-cat {
+  border-color: transparent; background-color: var(--bk-soft); color: var(--bk);
+  font-weight: 600;
+}
+select.tx-cat:focus { border-color: var(--bk); box-shadow: 0 0 0 .2rem var(--bk-soft); }
+select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg); }
+
+.filter-card { background: color-mix(in srgb, var(--bs-body-bg) 82%, transparent); }
+
+/* table headers match the savings ledger */
+.table > thead th {
+  font-size: .7rem; text-transform: uppercase; letter-spacing: .07em;
+  font-weight: 600; color: var(--bs-secondary-color);
+}
+
+/* overview tiles and accent rails */
+.stat-card {
+  position: relative; overflow: hidden; height: 100%;
+  padding: .85rem 1rem .8rem 1.15rem; border-radius: 16px;
+  border: 1px solid var(--bs-border-color);
+  background: linear-gradient(180deg, var(--bk-soft) 0%, var(--bs-body-bg) 82%);
+}
+.stat-card::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--bk);
+}
+.stat-eyebrow { font-size: .68rem; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: var(--bs-secondary-color); }
+.stat-big { font-size: 1.9rem; font-weight: 800; letter-spacing: -.015em; color: var(--bk); font-variant-numeric: tabular-nums; line-height: 1.12; margin-top: .15rem; }
+.stat-big.neg { color: var(--bs-danger); }
+.stat-sub { font-size: .78rem; color: var(--bs-secondary-color); }
+.stat-note { font-size: .66rem; opacity: .7; margin-top: .15rem; font-variant-numeric: tabular-nums; }
+.cash-card { border-top: 4px solid var(--bk-2); }
+.owe-card { border-top: 4px solid var(--bk-0); }
+.month-card { border-top: 4px solid var(--bk-5); }
+.trend-card { border-top: 4px solid var(--bk-4); }
+
+/* paychecks and settings */
+.pk-card { border-top: 4px solid var(--bk); }
+.pk-budget-card { border-top: 4px solid var(--bk); }
+.pk-budget-total { background: var(--bk-soft); color: var(--bk); font-size: .95rem; }
+.pk-cat-dot { flex: 0 0 auto; }
+.pk-cat-name { font-weight: 600; }
+.env-chip {
+  display: inline-flex; align-items: center; gap: .4rem;
+  padding: .2rem .3rem .2rem .6rem; margin: 0 .3rem .35rem 0;
+  border-radius: 999px; background: var(--bk-soft); color: var(--bk);
+  font-size: .82rem; font-weight: 600;
+}
+.env-chip .bk-dot { box-shadow: none; width: .55rem; height: .55rem; }
+.env-chip .env-rm { border: 0; color: inherit; padding: 0 .25rem; line-height: 1; opacity: .65; }
+.env-chip .env-rm:hover { opacity: 1; background: rgba(0, 0, 0, .06); }
+
 .min-w-0 { min-width: 0; }
 
 @media (max-width: 767.98px) {
@@ -576,9 +680,9 @@ select.bucket-retag:focus {
   <div id="offline-bar" class="alert alert-secondary py-1 px-2 small d-none" role="status">
     Offline — this device keeps your changes and syncs them when the connection is back.
   </div>
-  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div class="app-head d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <div class="d-flex gap-2 align-items-center flex-wrap">
-      <span class="badge bg-primary fs-6">Balance <span id="balance"></span></span>
+      <span class="balance-chip"><span class="balance-label">Balance</span><span id="balance">…</span></span>
       <span id="data-name" class="small text-muted"></span>
       <span id="data-saved" class="small text-muted"></span>
       <span id="sync-pill" class="badge ms-1 bg-secondary">…</span>
@@ -600,7 +704,7 @@ select.bucket-retag:focus {
 
   <div id="tab-allocate" class="mb-3 d-none">
     <div class="card">
-      <div class="card-header bg-white"><h5 class="mb-0">New period — close &amp; start a new one</h5></div>
+      <div class="card-header"><h5 class="mb-0">New period — close &amp; start a new one</h5></div>
       <div class="card-body">
         <p class="text-muted small mb-3">This rolls each category's balance forward to a fresh period and <strong>clears the previous period's transaction detail</strong>. Each category is pre-filled with its current available balance. A local backup is saved first, and the current budget is uploaded to Google Drive if connected.</p>
         <p class="text-muted small mb-3">Adding checks or other income is done on the Transactions tab: set <strong>Type = Income</strong>, pick the check, and it auto-fills.</p>
@@ -641,63 +745,27 @@ select.bucket-retag:focus {
     <li class="nav-item"><a class="nav-link" data-tab="help" href="#">Help</a></li>
   </ul>
 
-  <div class="card mb-3 d-none" id="add-panel">
-    <div class="card-body py-2">
-      <form id="add-form" class="row g-2 align-items-end">
-        <div class="col-6 col-md-2">
-          <label class="form-label small mb-0">Date</label>
-          <input type="date" class="form-control form-control-sm" id="add-date" required>
-        </div>
-        <div class="col-6 col-md-3">
-          <label class="form-label small mb-0">Description</label>
-          <input type="text" class="form-control form-control-sm" id="add-desc" list="hint-list" placeholder="Walmart" required>
-          <datalist id="hint-list"></datalist>
-        </div>
-        <div class="col-4 col-md-2">
-          <label class="form-label small mb-0">Amount</label>
-          <input type="number" step="0.01" min="0.01" class="form-control form-control-sm" id="add-amount" placeholder="0.00" required>
-        </div>
-        <div class="col-4 col-md-2">
-          <label class="form-label small mb-0">Type</label>
-          <select class="form-select form-select-sm" id="add-type">
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
-          </select>
-        </div>
-        <div class="col-4 col-md-2" id="add-cat-wrap">
-          <label class="form-label small mb-0">Category</label>
-          <select class="form-select form-select-sm" id="add-category"></select>
-        </div>
-        <div class="col-6 col-md-3 d-none" id="add-check-wrap">
-          <label class="form-label small mb-0">Which check?</label>
-          <select class="form-select form-select-sm" id="add-check">
-            <option value="">— choose a saved check —</option>
-          </select>
-        </div>
-        <div class="col-12 col-md-1 d-grid">
-          <button class="btn btn-success btn-sm" type="submit">Add</button>
-        </div>
-        <div class="col-12 d-none" id="add-split-panel">
-          <hr class="my-1">
-          <label class="form-label small mb-2">Allocate income across categories <span class="text-muted">(auto-filled from the check — edit as needed)</span></label>
-          <div class="row g-2" id="inc-grid"></div>
-          <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
-            <span id="inc-total" class="small"></span>
-            <span id="add-status" class="small"></span>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <div id="tab-overview">
+    <div class="page-head">
+      <div>
+        <div class="page-eyebrow">At a glance</div>
+        <h2 class="page-title">Overview</h2>
+        <p class="page-sub">Cash, cards and this month — with the same colour on every number.</p>
+      </div>
+    </div>
     <div id="overview-body"></div>
   </div>
 
   <div id="tab-categories" class="d-none">
+    <div class="page-head">
+      <div>
+        <div class="page-eyebrow">Envelopes</div>
+        <h2 class="page-title">Categories</h2>
+        <p class="page-sub">What's left in each category after paychecks and spending.</p>
+      </div>
+    </div>
     <div class="card">
       <div class="card-body p-2">
-        <p class="text-muted small mb-1">What's left in each category after paychecks and spending.</p>
         <div id="cat-hint" class="alert alert-info small d-none mb-2">
           <strong>Start here:</strong> add the things you spend money on (Rent, Food, Gas…) in Settings. Then follow the <strong>Help</strong> tab for the next two setup steps.
           <button class="btn btn-primary btn-sm ms-2" id="cat-hint-settings">Open Settings</button>
@@ -747,7 +815,65 @@ select.bucket-retag:focus {
   </div>
 
   <div id="tab-transactions" class="d-none">
-    <div class="row g-2 mb-2 align-items-end">
+    <div class="page-head">
+      <div>
+        <div class="page-eyebrow">Activity</div>
+        <h2 class="page-title">Transactions</h2>
+        <p class="page-sub">Everything in and out, with a colour per category.</p>
+      </div>
+    </div>
+  <div class="card mb-3 d-none" id="add-panel">
+    <div class="card-body py-2">
+      <form id="add-form" class="row g-2 align-items-end">
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-0">Date</label>
+          <input type="date" class="form-control form-control-sm" id="add-date" required>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-0">Description</label>
+          <input type="text" class="form-control form-control-sm" id="add-desc" list="hint-list" placeholder="Walmart" required>
+          <datalist id="hint-list"></datalist>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-0">Amount</label>
+          <input type="number" step="0.01" min="0.01" class="form-control form-control-sm" id="add-amount" placeholder="0.00" required>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-0">Type</label>
+          <select class="form-select form-select-sm" id="add-type">
+            <option value="expense">Expense</option>
+            <option value="income">Income</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-2" id="add-cat-wrap">
+          <label class="form-label small mb-0">Category</label>
+          <select class="form-select form-select-sm" id="add-category"></select>
+        </div>
+        <div class="col-6 col-md-3 d-none" id="add-check-wrap">
+          <label class="form-label small mb-0">Which check?</label>
+          <select class="form-select form-select-sm" id="add-check">
+            <option value="">— choose a saved check —</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-1 d-grid">
+          <button class="btn btn-success btn-sm" type="submit">Add</button>
+        </div>
+        <div class="col-12 d-none" id="add-split-panel">
+          <hr class="my-1">
+          <label class="form-label small mb-2">Allocate income across categories <span class="text-muted">(auto-filled from the check — edit as needed)</span></label>
+          <div class="row g-2" id="inc-grid"></div>
+          <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
+            <span id="inc-total" class="small"></span>
+            <span id="add-status" class="small"></span>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+    <div class="card filter-card mb-2">
+      <div class="card-body py-2">
+        <div class="row g-2 align-items-end">
       <div class="col-6 col-md-2">
         <label class="form-label small mb-0" for="tx-filter-type">Type</label>
         <select id="tx-filter-type" class="form-select form-select-sm">
@@ -772,6 +898,8 @@ select.bucket-retag:focus {
       <div class="col-6 col-md-2">
         <label class="form-label small mb-0" for="tx-to">To</label>
         <input type="date" id="tx-to" class="form-control form-control-sm">
+      </div>
+        </div>
       </div>
     </div>
     <div class="card">
@@ -907,10 +1035,15 @@ select.bucket-retag:focus {
   </div>
 
 <div id="tab-credit-cards" class="d-none">
+    <div class="page-head">
+      <div>
+        <div class="page-eyebrow">Card spending</div>
+        <h2 class="page-title">Credit cards</h2>
+        <p class="page-sub">Card purchases wait here until you press <strong>Pay card</strong> — the checking budget is not touched before that.</p>
+      </div>
+    </div>
     <div class="card mb-3">
       <div class="card-body pb-2">
-        <h5 class="mb-1">Credit cards</h5>
-        <p class="text-muted small mb-2">Card purchases wait here until you press <strong>Pay card</strong> — the checking budget is not touched before that.</p>
         <details class="small text-muted mb-2">
           <summary>How categories, splits and payments work</summary>
           <p class="mt-2 mb-0">Tag a charge with the category it belongs to (Food, Gas…); leave it untagged and it goes to a <strong>Credit Card</strong> category. A purchase that belongs to more than one category can be split. Paying takes the money out of the tagged categories, and each card's tab shows what those categories would really have left.</p>
@@ -929,31 +1062,56 @@ select.bucket-retag:focus {
   </div>
 
   <div id="tab-review" class="d-none">
+    <div class="page-head">
+      <div>
+        <div class="page-eyebrow">Tidy up</div>
+        <h2 class="page-title">Needs review</h2>
+        <p class="page-sub">Expenses the app couldn't categorize. Pick a category or split each one.</p>
+      </div>
+    </div>
     <div class="card">
       <div class="card-body p-2">
-        <p class="text-muted small mb-2">Expenses the app couldn't categorize. Pick a category (or split) for each.</p>
         <div id="review-body"></div>
       </div>
     </div>
   </div>
 
   <div id="tab-paychecks" class="d-none">
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-      <h6 class="mb-0 text-muted">Saved checks and income templates — edit anytime; changes apply next time you use them.</h6>
-      <button class="btn btn-outline-primary btn-sm" id="pk-new">+ New check</button>
+    <div class="page-head">
+      <div>
+        <div class="page-eyebrow">Income</div>
+        <h2 class="page-title">Paychecks</h2>
+        <p class="page-sub">Saved checks and income templates — edit anytime; changes apply next time you use them.</p>
+      </div>
+      <div class="page-actions">
+        <button class="btn btn-primary btn-sm" id="pk-new">+ New check</button>
+      </div>
     </div>
     <div class="row g-3" id="paycheck-cards"></div>
   </div>
 
   <div id="tab-report" class="d-none">
-    <div class="d-flex gap-2 align-items-center mb-2 flex-wrap">
-      <input type="month" id="report-month" class="form-control form-control-sm" style="width:auto">
-      <span class="text-muted small">Covers what's been entered since the last <em>New Period</em>.</span>
+    <div class="page-head">
+      <div>
+        <div class="page-eyebrow">This period</div>
+        <h2 class="page-title">Report</h2>
+        <p class="page-sub">Covers what's been entered since the last <em>New Period</em>.</p>
+      </div>
+      <div class="page-actions">
+        <input type="month" id="report-month" class="form-control form-control-sm" style="width:auto">
+      </div>
     </div>
     <div id="report-body"></div>
   </div>
 
   <div id="tab-settings" class="d-none">
+    <div class="page-head">
+      <div>
+        <div class="page-eyebrow">Setup</div>
+        <h2 class="page-title">Settings</h2>
+        <p class="page-sub">Categories, review rules, Google Drive sync and this device.</p>
+      </div>
+    </div>
     <div class="row g-3">
       <div class="col-lg-6">
         <div class="card h-100">
@@ -1038,7 +1196,7 @@ select.bucket-retag:focus {
               <button id="data-new" class="btn btn-outline-danger btn-sm">Start fresh</button>
             </div>
             <p class="small text-muted mt-2 mb-0">Import is for a <code>budget.db</code> from another copy of this app — an older version, or a different Google account. The file is checked first, the budget you have now is copied to Google Drive, and only then is it replaced.</p>
-            <p class="small text-muted mt-1 mb-0">App version 26</p>
+            <p class="small text-muted mt-1 mb-0">App version 27</p>
           </div>
         </div>
       </div>
@@ -1046,15 +1204,21 @@ select.bucket-retag:focus {
   </div>
 
   <div id="tab-help" class="d-none">
+    <div class="page-head">
+      <div>
+        <div class="page-eyebrow">Guide</div>
+        <h2 class="page-title">Help</h2>
+        <p class="page-sub">How this budget works, start to finish.</p>
+      </div>
+    </div>
     <div class="card mb-3">
       <div class="card-body">
-        <h5>How to use this app</h5>
         <p class="text-muted small mb-0">This app is a plan for your money. You put money into <strong>categories</strong> (a box of money for one thing), then you spend from those boxes. Everything saves to your Google Drive, so your phone and your computer show the same budget.</p>
       </div>
     </div>
 
     <div class="card mb-3">
-      <div class="card-header bg-white"><h6 class="mb-0">Words you will see</h6></div>
+      <div class="card-header"><h6 class="mb-0">Words you will see</h6></div>
       <div class="card-body">
         <table class="table table-sm small mb-0">
           <tbody>
@@ -1073,7 +1237,7 @@ select.bucket-retag:focus {
     </div>
 
     <div class="card mb-3">
-      <div class="card-header bg-white"><h6 class="mb-0">Set it up once — do these in order</h6></div>
+      <div class="card-header"><h6 class="mb-0">Set it up once — do these in order</h6></div>
       <div class="card-body">
         <p class="small mb-1"><strong>Step 1. Make your categories.</strong></p>
         <p class="small text-muted">Open <strong>Settings</strong>, type a name in <strong>Categories</strong>, then click Add. It saves as soon as you add it. Use the things you spend money on: Rent, Food, Gas, Phone, Fun, Savings. You can add more later.<br>
@@ -1101,7 +1265,7 @@ select.bucket-retag:focus {
     </div>
 
     <div class="card mb-3">
-      <div class="card-header bg-white"><h6 class="mb-0">Everyday use</h6></div>
+      <div class="card-header"><h6 class="mb-0">Everyday use</h6></div>
       <div class="card-body">
         <p class="small mb-1"><strong>You spent money</strong></p>
         <p class="small text-muted">On <strong>Transactions</strong>, fill in the form at the top: Type = Expense, the date, what it was, the amount, and the category. Click Add.</p>
@@ -1118,7 +1282,7 @@ select.bucket-retag:focus {
     </div>
 
     <div class="card mb-3">
-      <div class="card-header bg-white"><h6 class="mb-0">Moving money between categories</h6></div>
+      <div class="card-header"><h6 class="mb-0">Moving money between categories</h6></div>
       <div class="card-body">
         <p class="small text-muted mb-2">Plans change mid-month. If Food needs more and Fun has extra, open <strong>Categories</strong> and expand <strong>Move money between categories</strong> at the bottom of the page: pick the box the money comes <em>from</em> and the box it goes <em>to</em>, type the amount, and click <strong>Move</strong>. The preview shows both boxes before you commit, and warns if the move puts one of them in the red.</p>
         <p class="small text-muted mb-0">The total does not change — the money just moves from one box to another. The move appears on the <strong>Transactions</strong> tab as a pair, and <strong>Undo</strong> is offered for a few seconds. After that, a wrong move is fixed by deleting the pair (the × next to it) and moving the money back.</p>
@@ -1126,7 +1290,7 @@ select.bucket-retag:focus {
     </div>
 
     <div class="card mb-3">
-      <div class="card-header bg-white"><h6 class="mb-0">Credit cards: charges wait here until you pay the card</h6></div>
+      <div class="card-header"><h6 class="mb-0">Credit cards: charges wait here until you pay the card</h6></div>
       <div class="card-body">
         <p class="small text-muted mb-2">A card purchase does not take money out of checking that day, so it does not belong in the budget yet. Type it on the <strong>Credit Cards</strong> tab instead:</p>
         <ol class="small text-muted mb-2 ps-3">
@@ -1139,7 +1303,7 @@ select.bucket-retag:focus {
     </div>
 
     <div class="card mb-3">
-      <div class="card-header bg-white"><h6 class="mb-0">Savings: the account and the category are two different things</h6></div>
+      <div class="card-header"><h6 class="mb-0">Savings: the account and the category are two different things</h6></div>
       <div class="card-body">
         <p class="small text-muted mb-2">Your <strong>savings account at the bank</strong> is not part of the checking budget shown on the Categories tab. The <strong>Savings category</strong> is money still in checking that you have set aside to move there.</p>
         <ol class="small text-muted mb-2 ps-3">
@@ -1153,7 +1317,7 @@ select.bucket-retag:focus {
     </div>
 
     <div class="card mb-3">
-      <div class="card-header bg-white"><h6 class="mb-0">Retiring a category you stopped using</h6></div>
+      <div class="card-header"><h6 class="mb-0">Retiring a category you stopped using</h6></div>
       <div class="card-body">
         <p class="small text-muted mb-2">A category cannot simply vanish while old transactions still use its name. The easy way is to fold it into another one:</p>
         <ol class="small text-muted mb-2 ps-3">
@@ -1166,14 +1330,14 @@ select.bucket-retag:focus {
     </div>
 
     <div class="card mb-3">
-      <div class="card-header bg-white"><h6 class="mb-0">When a period ends (like at the end of the month)</h6></div>
+      <div class="card-header"><h6 class="mb-0">When a period ends (like at the end of the month)</h6></div>
       <div class="card-body">
         <p class="small text-muted mb-0">Click <strong>New period</strong> at the top. It saves a backup, moves what is left in each category into the new period, and starts fresh. Put in the new start date, check the numbers, then click <strong>Close &amp; start new</strong>. A category in the red stays in the red (you still owe it) unless you type a different number. The old transaction details are cleared, so download a copy first if you like to keep one (Settings → Data → Download .db).</p>
       </div>
     </div>
 
     <div class="card mb-3">
-      <div class="card-header bg-white"><h6 class="mb-0">Phones, computers, and your data</h6></div>
+      <div class="card-header"><h6 class="mb-0">Phones, computers, and your data</h6></div>
       <div class="card-body">
         <ul class="small text-muted mb-0 ps-3">
           <li>Your changes save by themselves. When you are signed in, they also go to Google Drive a few seconds later.</li>
@@ -1405,8 +1569,8 @@ select.bucket-retag:focus {
 <script>window.SQLJS_BASE = "https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/";</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
-<script src="backend.js?v=26"></script>
-<script src="drive.js?v=26"></script>
-<script src="app.js?v=26"></script>
+<script src="backend.js?v=27"></script>
+<script src="drive.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>
