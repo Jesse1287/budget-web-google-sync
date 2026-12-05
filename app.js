@@ -1334,7 +1334,7 @@ async function loadReport() {
     return;
   }
   const rows = amts => amts.length
-    ? amts.map(x => `<tr><td>${x.category ? catNameHtml(x.category) : esc(x.name || '')}</td><td class="text-end">${fmt(x.amount)}</td></tr>`).join('')
+    ? amts.map((x, i) => `<tr><td>${x.category ? catNameHtml(x.category) : `<span class="cat-name ${bkClass(i)}"><span class="bk-dot"></span>${esc(x.name || '')}</span>`}</td><td class="text-end">${fmt(x.amount)}</td></tr>`).join('')
     : '<tr><td class="text-muted" colspan="2">None.</td></tr>';
   const sav = s.savings || { to: 0, from: 0 };
   const savLine = (sav.to || sav.from)
@@ -1344,9 +1344,9 @@ async function loadReport() {
       </div></div></div>`
     : '';
   $('report-body').innerHTML = `<div class="row g-2 mb-3">
-    <div class="col-4"><div class="stat-tile stat-good h-100"><div class="stat-num">${fmt(s.received)}</div><div class="stat-label">received</div></div></div>
-    <div class="col-4"><div class="stat-tile stat-bad h-100"><div class="stat-num">${fmt(s.spent)}</div><div class="stat-label">spent</div></div></div>
-    <div class="col-4"><div class="stat-tile stat-plain h-100"><div class="stat-num">${fmt(s.net)}</div><div class="stat-label">net</div></div></div>
+    <div class="col-12 col-sm-4"><div class="stat-tile stat-good h-100"><div class="stat-num">${fmt(s.received)}</div><div class="stat-label">received</div></div></div>
+    <div class="col-12 col-sm-4"><div class="stat-tile stat-bad h-100"><div class="stat-num">${fmt(s.spent)}</div><div class="stat-label">spent</div></div></div>
+    <div class="col-12 col-sm-4"><div class="stat-tile stat-plain h-100"><div class="stat-num">${fmt(s.net)}</div><div class="stat-label">net</div></div></div>
   </div>
   <div class="row g-3">
     <div class="col-md-6"><div class="card h-100"><div class="card-body">
@@ -3649,7 +3649,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=30', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=31', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };
