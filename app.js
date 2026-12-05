@@ -93,7 +93,7 @@ let undoState = null;         // DB snapshot offered as "Undo" after a delete
 let undoTimer = null;
 let dailyBackupTried = '';
 let idbPromise = null;
-let splitModal, editModal, savingsModal, ccPayModal, ccChargeModal, ccSplitModal;
+let splitModal, editModal, savingsModal, ccPayModal, ccChargeModal, ccSplitModal, interestModal;
 let splitTargetId = null;
 let editTarget = null;
 let savingsData = null;
@@ -1539,8 +1539,10 @@ async function loadSavings() {
       });
       return;
     }
+    const interest = e.kind === 'adjust' && /^interest\b/i.test(e.note || '');
     const what = e.kind === 'deposit' ? 'Moved to the account'
-      : e.kind === 'withdrawal' ? 'Moved back to checking' : 'Account adjustment';
+      : e.kind === 'withdrawal' ? 'Moved back to checking'
+      : interest ? 'Interest paid to the account' : 'Account adjustment';
     rows.push({ date: e.date, id: e.id, what: what, note: e.note || '', account: e.amount, transfer: false, category_id: e.category_id });
   });
   (s.set_asides || []).forEach(t => {
@@ -1604,6 +1606,7 @@ function openSavingsModal(mode, bucketId) {
   $('savings-modal-title').textContent = {
     deposit: 'Add money to a bucket', withdraw: 'Withdraw to checking',
     adjust: 'Adjust a bucket', transfer: 'Move between buckets',
+    interest: 'Add interest to a bucket',
   }[mode];
   $('savings-modal-note').value = '';
   $('savings-modal-date').value = localDate();
@@ -1644,13 +1647,16 @@ function openSavingsModal(mode, bucketId) {
       amt.max = String(Math.max(0, pick.balance));
       $('savings-modal-cat').innerHTML = categories.filter(c => c !== REVIEW_CAT)
         .map(c => `<option value="${esc(c)}" ${c === savingsData.category ? 'selected' : ''}>${esc(c)}</option>`).join('');
+    } else if (mode === 'interest') {
+      $('savings-modal-help').textContent = 'Money the bank paid into this account. It is added to the bucket but does not come out of checking, so your budget total does not change.';
+      $('savings-modal-amount-label').textContent = 'Interest amount';
     } else {
       $('savings-modal-help').textContent = 'Type what "' + pick.name + '" really holds. The difference is recorded as an adjustment; your budget totals do not change.';
       $('savings-modal-amount-label').textContent = 'Bucket balance';
       amt.value = Number(pick.balance).toFixed(2);
     }
   }
-  $('savings-modal-save').textContent = { deposit: 'Add', withdraw: 'Move back', adjust: 'Adjust', transfer: 'Move' }[mode];
+  $('savings-modal-save').textContent = { deposit: 'Add', withdraw: 'Move back', adjust: 'Adjust', transfer: 'Move', interest: 'Add interest' }[mode];
   updateSavingsPreview();
   savingsModal.show();
 }
@@ -1668,6 +1674,8 @@ function syncSavingsBucketFields() {
   } else if (savingsMode === 'adjust') {
     amt.value = Number(b.balance).toFixed(2);
     $('savings-modal-help').textContent = 'Type what "' + b.name + '" really holds. The difference is recorded as an adjustment; your budget totals do not change.';
+  } else if (savingsMode === 'interest') {
+    $('savings-modal-help').textContent = 'Money the bank paid into this account. It is added to "' + b.name + '" but does not come out of checking, so your budget total does not change.';
   } else if (savingsMode === 'deposit') {
     $('savings-modal-help').textContent = 'Takes money out of the "' + savingsData.category + '" category — still in checking — and adds it to "' + b.name + '". The Balance badge drops because that money has left checking.';
   }
@@ -1708,6 +1716,15 @@ function updateSavingsPreview() {
       el.textContent = '"' + b.name + '": ' + fmt(b.balance) + ' → ' + fmt(amt) + ' (' + fmtSigned(diff) + '). Account: ' + fmt(savingsData.balance) + ' → ' + fmt(newTotal) + '.';
       el.className = 'small text-info';
     }
+    return;
+  }
+  if (savingsMode === 'interest') {
+    if (!(amt > 0)) { el.textContent = 'Enter an amount.'; el.className = 'small text-muted'; return; }
+    const afterBucket = Math.round((b.balance + amt) * 100) / 100;
+    el.innerHTML = 'Account ' + fmt(savingsData.balance) + ' → ' + fmt(savingsData.balance + amt) +
+      ' · ' + esc(b.name) + ' ' + fmt(b.balance) + ' → ' + fmt(afterBucket) +
+      ' · checking unchanged.';
+    el.className = 'small text-success';
     return;
   }
   if (!(amt > 0)) { el.textContent = 'Enter an amount.'; el.className = 'small text-muted'; return; }
@@ -1763,6 +1780,10 @@ async function saveSavingsModal() {
         const cat = $('savings-modal-cat').value;
         await japi('/api/savings/withdraw', 'POST', { amount: amt, date, note, category: cat, category_id: bucket });
         msg = 'Moved ' + fmt(amt) + ' out of ' + bucketName + ' back to ' + cat + '.';
+      } else if (savingsMode === 'interest') {
+        if (!(amt > 0)) throw new Error('Enter an amount greater than zero.');
+        await japi('/api/savings/interest', 'POST', { amount: amt, date, note, category_id: bucket });
+        msg = 'Added ' + fmt(amt) + ' of interest to ' + bucketName + ' — checking is unchanged.';
       } else {
         const r = await japi('/api/savings/adjust', 'POST', { balance: amt, date, note, category_id: bucket });
         if (!r.changed) {
@@ -1781,6 +1802,55 @@ async function saveSavingsModal() {
     fail(e.message);
   } finally {
     $('savings-modal-save').disabled = false;
+  }
+}
+
+function openInterestModal() {
+  const list = categories.filter(c => c !== REVIEW_CAT);
+  const status = $('interest-status');
+  status.textContent = '';
+  status.className = 'small mt-2';
+  $('interest-date').value = localDate();
+  $('interest-amount').value = '';
+  $('interest-note').value = '';
+  $('interest-cat').innerHTML = list.length
+    ? list.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')
+    : '<option value="">No categories yet — add one in Settings</option>';
+  const match = list.find(c => /interest/i.test(c));
+  if (match) $('interest-cat').value = match;
+  $('interest-save').disabled = !list.length;
+  interestModal.show();
+  $('interest-amount').focus();
+}
+
+async function saveInterest() {
+  const amount = Math.round((parseFloat($('interest-amount').value) || 0) * 100) / 100;
+  const date = $('interest-date').value;
+  const category = $('interest-cat').value;
+  const note = $('interest-note').value.trim();
+  const status = $('interest-status');
+  const fail = msg => { status.textContent = msg; status.className = 'small mt-2 text-danger'; };
+  if (!date) return fail('Pick a date.');
+  if (!(amount > 0)) return fail('Enter an amount greater than zero.');
+  if (!category) return fail('Add a category first (Settings → Categories).');
+  status.textContent = 'Saving…';
+  status.className = 'small mt-2';
+  $('interest-save').disabled = true;
+  try {
+    await japi('/api/income', 'POST', {
+      name: 'Interest' + (note ? ' — ' + note : ''),
+      date: date,
+      amount: amount,
+      allocations: [{ category: category, amount: amount }],
+    });
+    status.textContent = 'Added ' + fmt(amount) + ' to ' + category + '.';
+    status.className = 'small mt-2 text-success';
+    await refreshApp();
+    setTimeout(() => interestModal.hide(), 700);
+  } catch (e) {
+    fail(e.message);
+  } finally {
+    $('interest-save').disabled = false;
   }
 }
 
@@ -2017,7 +2087,10 @@ function ccCardHtml(c, colorIndex) {
         <div class="col-12 col-md-2 d-grid">
           <button class="btn btn-outline-primary btn-sm" type="submit">Add charge</button>
         </div>
-        <div class="col-12"><span class="small cc-status"></span></div>
+        <div class="col-12 d-flex flex-wrap align-items-center gap-2">
+          <span class="small cc-status"></span>
+          <button class="btn btn-link btn-sm p-0 ms-auto cc-interest" type="button" title="Pre-fill an interest charge">Charged interest? Fill it in →</button>
+        </div>
       </form>
       <h6 class="mt-3 mb-1">To pay <span class="badge bg-danger">${toPay.length}</span></h6>
       <div class="table-responsive">
@@ -2455,6 +2528,8 @@ async function loadOverview() {
              net < 0 ? 'neg' : '', 'bk-c4')}
     </div>
 
+    <p class="stat-help small text-muted mb-3">Cash is checking plus savings at the bank. Card debt is still unpaid on your cards, so <strong>net</strong> is what you would have if every card were paid today.</p>
+
     ${setupCallout}
     ${warn}
     ${reviewCallout}
@@ -2463,9 +2538,12 @@ async function loadOverview() {
       <div class="col-12 col-lg-6">
         <div class="card cash-card h-100">
           <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-1">
+            <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
               <h6 class="mb-0">Where the cash is</h6>
-              <button class="btn btn-link btn-sm p-0" data-goto="categories">Categories</button>
+              <div class="d-flex gap-2">
+                <button class="btn btn-link btn-sm p-0 interest-open" type="button">Add interest</button>
+                <button class="btn btn-link btn-sm p-0" data-goto="categories">Categories</button>
+              </div>
             </div>
             <p class="text-muted small mb-2">What is left in each envelope of the checking budget.</p>
             <table class="table table-sm mb-2"><tbody>${envRows}${envMore}</tbody></table>
@@ -2507,10 +2585,7 @@ async function loadOverview() {
           <button class="btn btn-link btn-sm p-0" data-goto="report">Full report →</button>
         </div>
         <div class="row g-2">
-          <div class="col-12 col-md-6">${monthRows}</div>
-          <div class="col-12 col-md-6 small text-muted">
-            Cash is the money in checking plus the bank savings account. Card debt is what is still unpaid on your cards, so <strong>net</strong> is what you would have if every card were paid off today.
-          </div>
+          <div class="col-12">${monthRows}</div>
         </div>
       </div>
     </div>
@@ -2532,6 +2607,7 @@ async function loadOverview() {
 }
 
 $('overview-body').addEventListener('click', e => {
+  if (e.target.closest('.interest-open')) { openInterestModal(); return; }
   const b = e.target.closest('[data-goto]');
   if (b) goTab(b.dataset.goto);
 });
@@ -2826,6 +2902,7 @@ bucketModal = new bootstrap.Modal($('bucket-modal'));
 ccPayModal = new bootstrap.Modal($('cc-pay-modal'));
 ccChargeModal = new bootstrap.Modal($('cc-charge-modal'));
 ccSplitModal = new bootstrap.Modal($('cc-split-modal'));
+interestModal = new bootstrap.Modal($('interest-modal'));
 
 $('add-date').value = localDate();
 $('close-date').value = localDate();
@@ -3082,6 +3159,9 @@ $('transfer-form').addEventListener('submit', async e => {
 $('savings-deposit-btn').addEventListener('click', () => openSavingsModal('deposit'));
 $('savings-withdraw-btn').addEventListener('click', () => openSavingsModal('withdraw'));
 $('savings-adjust-btn').addEventListener('click', () => openSavingsModal('adjust'));
+$('savings-interest-btn').addEventListener('click', () => openSavingsModal('interest'));
+$('tx-interest-btn').addEventListener('click', openInterestModal);
+$('interest-save').addEventListener('click', saveInterest);
 $('savings-move-all').addEventListener('click', () => openSavingsModal('deposit'));
 $('savings-modal-amount').addEventListener('input', updateSavingsPreview);
 $('savings-modal-save').addEventListener('click', saveSavingsModal);
@@ -3233,6 +3313,21 @@ $('cc-cards').addEventListener('click', async e => {
       openCcCharge(cardId, Number(btn.dataset.charge));
     } else if (btn.classList.contains('cc-split')) {
       openCcSplit(cardId, Number(btn.dataset.charge));
+    } else if (btn.classList.contains('cc-interest')) {
+      // Interest is just another charge on the card. Pre-fill it so carrying a
+      // balance costs two taps: the link, then the amount.
+      const form = btn.closest('.cc-charge-form');
+      if (!form) return;
+      form.querySelector('.cc-desc').value = 'Interest';
+      const sel = form.querySelector('.cc-cat');
+      const match = categories.find(c => /interest|fee/i.test(c));
+      if (match) sel.value = match;
+      const status = form.querySelector('.cc-status');
+      status.textContent = match
+        ? 'Interest charge — type the amount, then Add charge.'
+        : 'Interest charge — type the amount, pick a category, then Add charge.';
+      status.className = 'small text-info cc-status';
+      form.querySelector('.cc-amount').focus();
     } else if (btn.classList.contains('cc-del-charge')) {
       const snapshot = Backend.exportBinary();
       await japi('/api/credit-cards/' + cardId + '/charges/' + btn.dataset.charge, 'DELETE');
@@ -3507,7 +3602,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=27', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=28', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };

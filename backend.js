@@ -710,6 +710,24 @@ const Backend = {
         return { changed: true, diff: diff, balance: hasBucket ? target : target, bucket: bucket.name, accounts: this.savings() };
     },
 
+    // Interest the bank paid straight into the account. It is money from
+    // outside the budget, so no transaction is created and checking is not
+    // debited. It is stored as a positive `adjust` row (with an "Interest"
+    // note) so older apps sharing the file still read the balance correctly;
+    // `report()` keeps it out of "moved to savings" because only deposits and
+    // withdrawals count there.
+    _savingsInterest(d) {
+        const amount = round2(parseFloat(d.amount));
+        if (!Number.isFinite(amount) || amount <= 0) throw new Error('amount must be greater than zero');
+        const date = this._dateField(d.date);
+        const note = String(d.note || '').trim();
+        const bucket = (d.category_id === undefined || d.category_id === null || d.category_id === '')
+            ? this._savingsDefaultBucket() : this._savingsBucketRow(d.category_id);
+        this.run('INSERT INTO savings_events (date, kind, amount, note, tx_id, category_id) VALUES (?,?,?,?,?,?)',
+            [date, 'adjust', amount, 'Interest' + (note ? ' — ' + note : ''), null, bucket.id]);
+        return { bucket: bucket.name, amount: amount, accounts: this.savings() };
+    },
+
     // Bucket-to-bucket move. Two `adjust` rows share a transfer_group: the
     // account total is untouched and an older app still reads them as ordinary
     // adjustments, so a mixed-version release cannot unbalance the account.
@@ -1236,6 +1254,7 @@ const Backend = {
             else if (route === 'savings/deposit') result = this._savingsDeposit(body);
             else if (route === 'savings/withdraw') result = this._savingsWithdraw(body);
             else if (route === 'savings/adjust') result = this._savingsAdjust(body);
+            else if (route === 'savings/interest') result = this._savingsInterest(body);
             else if (route === 'savings/buckets') result = this._savingsCreateBucket(body);
             else if (route === 'savings/transfer') result = this._savingsTransfer(body);
             else if (route === 'credit-cards') result = this._ccCreateCard(body);
