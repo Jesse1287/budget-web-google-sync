@@ -17,7 +17,7 @@
 <style>
 body { background-color: var(--bs-tertiary-bg); }
 .card { border-radius: 12px; box-shadow: 0 2px 5px rgba(0,0,0,.08); }
-.nav-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; position: sticky; top: 0; z-index: 1020; background: var(--bs-body-bg); }
+.nav-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding-bottom: 1px; -webkit-overflow-scrolling: touch; position: sticky; top: 0; z-index: 1020; background: var(--bs-body-bg); }
 .nav-tabs .nav-link { cursor: pointer; white-space: nowrap; font-size: .9rem; padding: .55rem .7rem; }
 @media (max-width: 767.98px) {
   .nav-tabs { scroll-behavior: smooth; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
@@ -484,7 +484,10 @@ select.bucket-retag:focus {
   color: var(--bk-on); font-weight: 600;
 }
 .impact-row { margin-top: .4rem; }
-.impact-label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-size: .83rem; }
+.impact-label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-size: .83rem; min-width: 0; }
+.impact-label > span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.impact-label .cc-math { font-size: .72rem; color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+.cc-cat-math { font-size: .72rem; gap: .85rem; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; overflow-y: hidden; }
 .impact-bar {
   display: flex; height: 7px; border-radius: 999px; overflow: hidden;
   background: var(--bs-secondary-bg); margin-top: .25rem;
@@ -554,8 +557,10 @@ select.bucket-retag:focus {
 #tab-help { --accent: var(--bk-3); }
 
 /* category dots and rows: the palette follows a category everywhere */
-.cat-name { display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; }
+.cat-name { display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; font-weight: 600; }
 .cat-name:not([class*="bk-c"]) { --bk: var(--bs-secondary-color); }
+#add-category, #tx-filter-category, #edit-cat, #cc-charge-cat, #interest-cat,
+#savings-modal-cat, #savings-pick-cat, .review-assign, .cat-select { font-weight: 600; }
 .cat-name .bk-dot { width: .55rem; height: .55rem; box-shadow: none; }
 .cat-row > td:first-child { border-left: 3px solid var(--bk); }
 .cat-row td { border-bottom-color: var(--bs-border-color); }
@@ -1205,7 +1210,7 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
               <button id="data-new" class="btn btn-outline-danger btn-sm">Start fresh</button>
             </div>
             <p class="small text-muted mt-2 mb-0">Import is for a <code>budget.db</code> from another copy of this app — an older version, or a different Google account. The file is checked first, the budget you have now is copied to Google Drive, and only then is it replaced.</p>
-            <p class="small text-muted mt-1 mb-0">App version 29</p>
+            <p class="small text-muted mt-1 mb-0">App version 30</p>
           </div>
         </div>
       </div>
@@ -1612,8 +1617,8 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
 <script>window.SQLJS_BASE = "https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/";</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
-<script src="backend.js?v=29"></script>
-<script src="drive.js?v=29"></script>
-<script src="app.js?v=29"></script>
+<script src="backend.js?v=30"></script>
+<script src="drive.js?v=30"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
