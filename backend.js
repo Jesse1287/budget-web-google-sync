@@ -630,6 +630,36 @@ const Backend = {
         return { charges: charges, totalC: totalC, paidC: paidC, owedC: Math.max(0, totalC - paidC) };
     },
 
+    // Per-category totals for the card readout: what paying the card would take
+    // out of each envelope (unpaid) and what earlier payments already took
+    // (paid). Parts are consumed in stored order, exactly like _ccGroups, so a
+    // split charge that a part payment partly covered reports the rest on its
+    // later parts. A tag that no longer names a real category lands in
+    // "Credit Card", the same fallback a real payment uses.
+    _ccByCategory(st) {
+        const full = new Set(this.activeCategories());
+        const map = {};
+        const add = (cat, paidC, unpaidC) => {
+            const key = (cat && full.has(cat)) ? cat : CC_CATEGORY;
+            if (!map[key]) map[key] = { paidC: 0, unpaidC: 0 };
+            map[key].paidC += paidC;
+            map[key].unpaidC += unpaidC;
+        };
+        for (const ch of st.charges) {
+            let skip = ch.paidC;
+            for (const [cat, cents] of this._chargeSlices(ch)) {
+                const paidHere = Math.max(0, Math.min(cents, skip));
+                add(cat, paidHere, cents - paidHere);
+                skip = Math.max(0, skip - cents);
+            }
+        }
+        return Object.keys(map).map(k => ({
+            category: k,
+            paid: round2(map[k].paidC / 100),
+            unpaid: round2(map[k].unpaidC / 100),
+        })).sort((a, b) => (b.unpaid - a.unpaid) || a.category.localeCompare(b.category));
+    },
+
     // Which categories a payment of `amountC` cents would debit, grouped the
     // way the payment transaction is split. A split charge contributes its parts
     // in order; a tag that no longer names a real category falls back to "Credit
@@ -690,6 +720,9 @@ const Backend = {
                 owed: round2(st.owedC / 100),
                 paid_total: round2(st.paidC / 100),
                 last_payment_date: last && last.d ? last.d : null,
+                by_category: this._ccByCategory(st),
+                payments: this.qAll('SELECT id, date, amount FROM cc_payments WHERE card_id=? ORDER BY date DESC, id DESC', [c.id])
+                    .map(p => ({ id: p.id, date: p.date, amount: round2(p.amount) })),
                 charges: st.charges.map(ch => ({
                     id: ch.id,
                     date: ch.date,
