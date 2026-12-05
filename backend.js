@@ -52,6 +52,16 @@ CREATE TABLE IF NOT EXISTS app_config (
     data TEXT NOT NULL,
     updated_at TEXT
 );
+-- Buckets are earmarks inside the savings account. The account balance stays
+-- SUM(savings_events.amount); a bucket's balance is the sum of its own rows, so
+-- moving money between buckets is two 'adjust' rows with the same
+-- transfer_group and the account total never changes.
+CREATE TABLE IF NOT EXISTS savings_categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    goal REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 CREATE TABLE IF NOT EXISTS savings_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     date TEXT NOT NULL,
@@ -59,6 +69,8 @@ CREATE TABLE IF NOT EXISTS savings_events (
     amount REAL NOT NULL,
     note TEXT,
     tx_id INTEGER,
+    category_id INTEGER,
+    transfer_group TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS credit_cards (
@@ -135,7 +147,18 @@ const Backend = {
     // ---- persistence ----
     async loadFromBinary(bytes) {
         if (!this.SQL) await this.init();
-        this.DB = new this.SQL.Database(new Uint8Array(bytes));
+        const input = new Uint8Array(bytes);
+        this.DB = new this.SQL.Database(input);
+        // Keep an untouched copy when this file predates savings buckets, so
+        // app.js can upload it to Drive before the first save replaces it.
+        // Additive migration cannot lose data, but a pre-upgrade copy costs
+        // nothing and is the answer if anything ever looks wrong.
+        let preBuckets = false;
+        try {
+            const cols = qAllRaw(this.DB, 'PRAGMA table_info(savings_events)').map(c => c.name);
+            preBuckets = cols.length > 0 && !cols.includes('category_id');
+        } catch (e) { /* no savings table: nothing to lose */ }
+        this.preUpgradeBytes = preBuckets ? input : null;
         this._migrate();
         this.loaded = true;
     },
@@ -145,7 +168,9 @@ const Backend = {
         this.DB = new this.SQL.Database();
         this.DB.run('PRAGMA foreign_keys = ON;');
         this._runSchema();
+        this._ensureSavingsBuckets();
         this._ensureConfig();
+        this.preUpgradeBytes = null;
         this.loaded = true;
     },
 
@@ -194,6 +219,27 @@ const Backend = {
 
     _runSchema() { this.DB.exec(SCHEMA); },
 
+    // Additive only: an older Drive file gains the bucket columns here. Never
+    // drop or rename anything, because an old device may still be reading the
+    // same file during a release.
+    _ensureSavingsColumns() {
+        const cols = new Set(qAllRaw(this.DB, 'PRAGMA table_info(savings_events)').map(c => c.name));
+        if (!cols.has('category_id')) this.DB.run('ALTER TABLE savings_events ADD COLUMN category_id INTEGER');
+        if (!cols.has('transfer_group')) this.DB.run('ALTER TABLE savings_events ADD COLUMN transfer_group TEXT');
+    },
+
+    // Every savings row belongs to a bucket. A file from before buckets (or an
+    // adjust written by an older device) has NULL, which lands in the first
+    // bucket — normally "General", the one this creates on a fresh file.
+    _ensureSavingsBuckets() {
+        let buckets = qAllRaw(this.DB, 'SELECT id FROM savings_categories ORDER BY id');
+        if (!buckets.length) {
+            this.DB.run("INSERT INTO savings_categories (name, goal) VALUES ('General', 0)");
+            buckets = qAllRaw(this.DB, 'SELECT id FROM savings_categories ORDER BY id');
+        }
+        this.DB.run('UPDATE savings_events SET category_id=? WHERE category_id IS NULL', [buckets[0].id]);
+    },
+
     _migrate() {
         this.DB.run('PRAGMA foreign_keys = ON;');
         // Every statement is CREATE ... IF NOT EXISTS, so running the whole
@@ -202,6 +248,8 @@ const Backend = {
         // credit cards). Never drop or rename anything here: old and new
         // devices must be able to share one budget.db during a release.
         this._runSchema();
+        this._ensureSavingsColumns();
+        this._ensureSavingsBuckets();
         this._ensureConfig();
         // one-time repair: split parts under an income parent must be 'allocation',
         // not 'income' (mirrors _init_db in app.py)
@@ -427,8 +475,49 @@ const Backend = {
                 "AND id NOT IN (SELECT DISTINCT parent_id FROM transactions WHERE parent_id IS NOT NULL)", [category]).t;
             available = round2(allocated - spent);
         }
-        const events = this.qAll('SELECT * FROM savings_events ORDER BY date DESC, id DESC LIMIT 200')
-            .map(e => ({ id: e.id, date: e.date, kind: e.kind, amount: round2(e.amount), note: e.note || '', tx_id: e.tx_id }));
+        const buckets = this.qAll('SELECT id, name, goal FROM savings_categories ORDER BY id')
+            .map(b => ({ id: b.id, name: b.name, goal: round2(b.goal || 0), balance: 0 }));
+        const bucketById = new Map(buckets.map(b => [b.id, b]));
+        this.qAll('SELECT category_id, COALESCE(SUM(amount),0) AS t FROM savings_events GROUP BY category_id')
+            .forEach(r => {
+                const b = bucketById.get(r.category_id);
+                if (b) b.balance = round2(r.t);
+            });
+        // Newest first, with a bucket-to-bucket transfer collapsed into one row:
+        // its two legs are an implementation detail, and showing them separately
+        // would look like the account gained and lost the same money.
+        const raw = this.qAll('SELECT * FROM savings_events ORDER BY date DESC, id DESC LIMIT 400');
+        const events = [];
+        const groups = new Map();
+        for (const e of raw) {
+            if (e.transfer_group) {
+                let g = groups.get(e.transfer_group);
+                if (!g) {
+                    g = { id: e.id, date: e.date, kind: 'transfer', note: e.note || '', transfer_group: e.transfer_group, _rows: [] };
+                    groups.set(e.transfer_group, g);
+                    events.push(g);
+                }
+                g._rows.push(e);
+                if (e.id > g.id) g.id = e.id;
+                continue;
+            }
+            const b = bucketById.get(e.category_id);
+            events.push({
+                id: e.id, date: e.date, kind: e.kind, amount: round2(e.amount), note: e.note || '',
+                tx_id: e.tx_id, category_id: e.category_id, category_name: b ? b.name : '—',
+            });
+        }
+        for (const g of groups.values()) {
+            const out = g._rows.filter(r => r.amount < 0)[0];
+            const into = g._rows.filter(r => r.amount > 0)[0];
+            g.amount = round2(Math.abs((out && out.amount) || (into && into.amount) || 0));
+            g.from_id = out ? out.category_id : null;
+            g.to_id = into ? into.category_id : null;
+            g.from_name = bucketById.has(g.from_id) ? bucketById.get(g.from_id).name : '—';
+            g.to_name = bucketById.has(g.to_id) ? bucketById.get(g.to_id).name : '—';
+            g.category_name = g.from_name + ' → ' + g.to_name;
+            delete g._rows;
+        }
         let setAsides = [];
         if (category) {
             setAsides = this.qAll(
@@ -444,8 +533,9 @@ const Backend = {
             category: category,
             category_known: known,
             balance: round2(balance),
+            buckets: buckets,
             available: available,
-            events: events,
+            events: events.slice(0, 200),
             set_asides: setAsides,
             months: this._savingsMonths(category),
         };
@@ -473,6 +563,67 @@ const Backend = {
         return Object.values(map).sort((a, b) => b.month.localeCompare(a.month)).slice(0, 6);
     },
 
+    _savingsBucketRow(id, missing) {
+        const bid = parseInt(id, 10);
+        const b = Number.isFinite(bid) ? this.q1('SELECT id, name, goal FROM savings_categories WHERE id=?', [bid]) : null;
+        if (!b) throw new Error(missing || 'pick a savings bucket');
+        return b;
+    },
+
+    // An older app does not know about buckets; a row it writes (or an old call
+    // that names no bucket) goes to the first one, usually "General".
+    _savingsDefaultBucket() {
+        const b = this.q1('SELECT id, name, goal FROM savings_categories ORDER BY id LIMIT 1');
+        if (!b) throw new Error('create a savings bucket first');
+        return b;
+    },
+
+    _savingsBucketBalance(id) {
+        return round2(this.q1('SELECT COALESCE(SUM(amount),0) AS t FROM savings_events WHERE category_id=?', [id]).t);
+    },
+
+    _savingsGoal(v) {
+        const goal = round2(parseFloat(v));
+        if (!Number.isFinite(goal) || goal < 0) throw new Error('the goal must be zero or more');
+        return goal;
+    },
+
+    _savingsCreateBucket(d) {
+        const name = String(d.name || '').trim();
+        if (!name) throw new Error('give the bucket a name');
+        if (name.length > 40) throw new Error('keep the bucket name under 40 characters');
+        const dup = this.q1('SELECT id FROM savings_categories WHERE lower(name)=lower(?)', [name]);
+        if (dup) throw new Error('a bucket called "' + name + '" already exists');
+        const goal = d.goal === undefined || d.goal === '' ? 0 : this._savingsGoal(d.goal);
+        this.run('INSERT INTO savings_categories (name, goal) VALUES (?,?)', [name, goal]);
+        return { id: this.lastInsertId(), name: name, goal: goal };
+    },
+
+    _savingsUpdateBucket(id, d) {
+        const b = this._savingsBucketRow(id);
+        let name = b.name;
+        if (d.name !== undefined) {
+            name = String(d.name || '').trim();
+            if (!name) throw new Error('the bucket needs a name');
+            if (name.length > 40) throw new Error('keep the bucket name under 40 characters');
+            const dup = this.q1('SELECT id FROM savings_categories WHERE lower(name)=lower(?) AND id<>?', [name, b.id]);
+            if (dup) throw new Error('a bucket called "' + name + '" already exists');
+        }
+        const goal = d.goal === undefined ? round2(b.goal || 0) : (d.goal === '' ? 0 : this._savingsGoal(d.goal));
+        this.run('UPDATE savings_categories SET name=?, goal=? WHERE id=?', [name, goal, b.id]);
+        return { id: b.id, name: name, goal: goal };
+    },
+
+    _savingsDeleteBucket(id) {
+        const b = this._savingsBucketRow(id);
+        const count = this.q1('SELECT COUNT(*) AS n FROM savings_categories').n;
+        if (count <= 1) throw new Error('keep at least one bucket');
+        const used = this.q1('SELECT COUNT(*) AS n FROM savings_events WHERE category_id=?', [b.id]).n;
+        if (used) throw new Error('"' + b.name + '" has history — rename it instead of deleting it');
+        this.run('DELETE FROM savings_categories WHERE id=?', [b.id]);
+        return { status: 'ok' };
+    },
+
     _savingsPatch(d) {
         const c = this.cfg();
         let category = c.savings_category;
@@ -497,12 +648,14 @@ const Backend = {
         if (!Number.isFinite(amount) || amount <= 0) throw new Error('amount must be greater than zero');
         const date = this._dateField(d.date);
         const note = String(d.note || '').trim();
+        const bucket = (d.category_id === undefined || d.category_id === null || d.category_id === '')
+            ? this._savingsDefaultBucket() : this._savingsBucketRow(d.category_id);
         this.run('INSERT INTO transactions (date, description, amount, category, type, source) VALUES (?,?,?,?,?,?)',
             [date, 'Move to savings account' + (note ? ' — ' + note : ''), -amount, category, 'expense', 'savings']);
         const txId = this.lastInsertId();
-        this.run('INSERT INTO savings_events (date, kind, amount, note, tx_id) VALUES (?,?,?,?,?)',
-            [date, 'deposit', amount, note || null, txId]);
-        return { txId: txId, accounts: this.savings() };
+        this.run('INSERT INTO savings_events (date, kind, amount, note, tx_id, category_id) VALUES (?,?,?,?,?,?)',
+            [date, 'deposit', amount, note || null, txId, bucket.id]);
+        return { txId: txId, bucket: bucket.name, accounts: this.savings() };
     },
 
     _savingsWithdraw(d) {
@@ -511,9 +664,11 @@ const Backend = {
         if (!Number.isFinite(amount) || amount <= 0) throw new Error('amount must be greater than zero');
         const date = this._dateField(d.date);
         const note = String(d.note || '').trim();
-        const balance = round2(this.q1('SELECT COALESCE(SUM(amount),0) AS t FROM savings_events').t);
+        const bucket = (d.category_id === undefined || d.category_id === null || d.category_id === '')
+            ? this._savingsDefaultBucket() : this._savingsBucketRow(d.category_id);
+        const balance = this._savingsBucketBalance(bucket.id);
         if (amount > balance + 0.005) {
-            throw new Error('the savings account only has $' + balance.toFixed(2) + ' in it');
+            throw new Error('"' + bucket.name + '" only has $' + balance.toFixed(2) + ' in it');
         }
         const category = String(d.category || c.savings_category || '').trim();
         if (!category) throw new Error('pick the category the money goes back into');
@@ -522,25 +677,77 @@ const Backend = {
         this.run('INSERT INTO transactions (date, description, amount, category, type, source) VALUES (?,?,?,?,?,?)',
             [date, 'From savings account' + (note ? ' — ' + note : ''), amount, category, 'allocation', 'savings_withdrawal']);
         const txId = this.lastInsertId();
-        this.run('INSERT INTO savings_events (date, kind, amount, note, tx_id) VALUES (?,?,?,?,?)',
-            [date, 'withdrawal', -amount, note || null, txId]);
-        return { txId: txId, accounts: this.savings() };
+        this.run('INSERT INTO savings_events (date, kind, amount, note, tx_id, category_id) VALUES (?,?,?,?,?,?)',
+            [date, 'withdrawal', -amount, note || null, txId, bucket.id]);
+        return { txId: txId, bucket: bucket.name, accounts: this.savings() };
     },
 
     // Reconciling with the bank: the account is outside the budget, so the
     // difference is recorded on the account only. No transaction is created.
+    // With a bucket, `balance` is that bucket's new balance. Without one (an
+    // older caller), `balance` still means the whole account and the difference
+    // is parked in the first bucket, so nothing is ever orphaned.
     _savingsAdjust(d) {
         const target = round2(parseFloat(d.balance));
         if (!Number.isFinite(target)) throw new Error('balance must be a number');
-        if (target < 0) throw new Error('a savings account balance cannot be negative');
+        if (target < 0) throw new Error('a savings balance cannot be negative');
         const date = this._dateField(d.date);
         const note = String(d.note || '').trim();
-        const current = round2(this.q1('SELECT COALESCE(SUM(amount),0) AS t FROM savings_events').t);
-        const diff = round2(target - current);
-        if (Math.abs(diff) < 0.005) return { changed: false, balance: current, accounts: this.savings() };
-        this.run('INSERT INTO savings_events (date, kind, amount, note, tx_id) VALUES (?,?,?,?,?)',
-            [date, 'adjust', diff, note || null, null]);
-        return { changed: true, diff: diff, accounts: this.savings() };
+        const hasBucket = !(d.category_id === undefined || d.category_id === null || d.category_id === '');
+        const bucket = hasBucket ? this._savingsBucketRow(d.category_id) : this._savingsDefaultBucket();
+        let current, diff;
+        if (hasBucket) {
+            current = this._savingsBucketBalance(bucket.id);
+            diff = round2(target - current);
+        } else {
+            const total = round2(this.q1('SELECT COALESCE(SUM(amount),0) AS t FROM savings_events').t);
+            current = total;
+            diff = round2(target - total);
+        }
+        if (Math.abs(diff) < 0.005) return { changed: false, balance: current, bucket: bucket.name, accounts: this.savings() };
+        this.run('INSERT INTO savings_events (date, kind, amount, note, tx_id, category_id) VALUES (?,?,?,?,?,?)',
+            [date, 'adjust', diff, note || null, null, bucket.id]);
+        return { changed: true, diff: diff, balance: hasBucket ? target : target, bucket: bucket.name, accounts: this.savings() };
+    },
+
+    // Bucket-to-bucket move. Two `adjust` rows share a transfer_group: the
+    // account total is untouched and an older app still reads them as ordinary
+    // adjustments, so a mixed-version release cannot unbalance the account.
+    _savingsTransfer(d) {
+        const from = this._savingsBucketRow(d.from_id, 'pick the bucket to move money out of');
+        const to = this._savingsBucketRow(d.to_id, 'pick the bucket to move money into');
+        if (from.id === to.id) throw new Error('pick two different buckets');
+        const amount = round2(parseFloat(d.amount));
+        if (!Number.isFinite(amount) || amount <= 0) throw new Error('amount must be greater than zero');
+        const date = this._dateField(d.date);
+        const note = String(d.note || '').trim();
+        const balance = this._savingsBucketBalance(from.id);
+        if (amount > balance + 0.005) {
+            throw new Error('"' + from.name + '" only has $' + balance.toFixed(2) + ' in it');
+        }
+        const group = 'tg-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+        this.run('INSERT INTO savings_events (date, kind, amount, note, tx_id, category_id, transfer_group) VALUES (?,?,?,?,?,?,?)',
+            [date, 'adjust', -amount, note || null, null, from.id, group]);
+        this.run('INSERT INTO savings_events (date, kind, amount, note, tx_id, category_id, transfer_group) VALUES (?,?,?,?,?,?,?)',
+            [date, 'adjust', amount, note || null, null, to.id, group]);
+        return { transfer_group: group, from: from.name, to: to.name, amount: amount, accounts: this.savings() };
+    },
+
+    // Re-tag one past deposit/withdrawal/adjustment. Transfer legs are refused:
+    // moving one leg alone would turn a transfer into a mystery gain or loss.
+    _savingsRetagEvent(id, d) {
+        const e = this.q1('SELECT * FROM savings_events WHERE id=?', [id]);
+        if (!e) throw new Error('that savings row no longer exists');
+        if (e.transfer_group) throw new Error('that row is part of a bucket transfer — transfer it back instead of re-tagging one leg');
+        const to = this._savingsBucketRow(d.category_id, 'pick the bucket this row belongs to');
+        if (e.category_id === to.id) return { changed: false };
+        const old = this._savingsBucketRow(e.category_id);
+        const oldAfter = round2(this._savingsBucketBalance(old.id) - e.amount);
+        const newAfter = round2(this._savingsBucketBalance(to.id) + e.amount);
+        if (oldAfter < -0.005) throw new Error('moving that row would put "' + old.name + '" at ' + '$' + oldAfter.toFixed(2));
+        if (newAfter < -0.005) throw new Error('moving that row would put "' + to.name + '" at ' + '$' + newAfter.toFixed(2));
+        this.run('UPDATE savings_events SET category_id=? WHERE id=?', [to.id, id]);
+        return { changed: true, from: old.name, to: to.name };
     },
 
     _dateField(v) {
@@ -1029,6 +1236,8 @@ const Backend = {
             else if (route === 'savings/deposit') result = this._savingsDeposit(body);
             else if (route === 'savings/withdraw') result = this._savingsWithdraw(body);
             else if (route === 'savings/adjust') result = this._savingsAdjust(body);
+            else if (route === 'savings/buckets') result = this._savingsCreateBucket(body);
+            else if (route === 'savings/transfer') result = this._savingsTransfer(body);
             else if (route === 'credit-cards') result = this._ccCreateCard(body);
             else if (route === 'net-worth/capture') result = this.captureNetWorth();
             else if (seg[0] === 'transactions' && seg[2] === 'split') result = this._splitTransaction(parseInt(seg[1], 10), body);
@@ -1043,6 +1252,8 @@ const Backend = {
             if (seg[0] === 'transactions') result = this._updateTransaction(parseInt(seg[1], 10), body);
             else if (seg[0] === 'paychecks') result = this._updatePaycheck(parseInt(seg[1], 10), body);
             else if (route === 'savings') result = this._savingsPatch(body);
+            else if (seg[0] === 'savings' && seg[1] === 'buckets') result = this._savingsUpdateBucket(parseInt(seg[2], 10), body);
+            else if (seg[0] === 'savings' && seg[1] === 'events') result = this._savingsRetagEvent(parseInt(seg[2], 10), body);
             else if (seg[0] === 'credit-cards' && seg[2] === 'charges') result = this._ccUpdateCharge(parseInt(seg[1], 10), parseInt(seg[3], 10), body);
             else if (seg[0] === 'credit-cards') result = this._ccRenameCard(parseInt(seg[1], 10), body);
             else throw new Error('unknown route: ' + route);
@@ -1050,6 +1261,7 @@ const Backend = {
         } else if (method === 'DELETE') {
             if (seg[0] === 'transactions') result = this._deleteTransaction(parseInt(seg[1], 10));
             else if (seg[0] === 'paychecks') result = this._deletePaycheck(parseInt(seg[1], 10));
+            else if (seg[0] === 'savings' && seg[1] === 'buckets') result = this._savingsDeleteBucket(parseInt(seg[2], 10));
             else if (seg[0] === 'credit-cards' && seg[2] === 'charges') result = this._ccDeleteCharge(parseInt(seg[1], 10), parseInt(seg[3], 10));
             else if (seg[0] === 'credit-cards') result = this._ccDeleteCard(parseInt(seg[1], 10));
             else throw new Error('unknown route: ' + route);

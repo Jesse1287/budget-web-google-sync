@@ -88,6 +88,22 @@ details > summary { list-style-position: inside; }
   .cc-table td:nth-child(4) { order: 2; margin-left: auto; font-weight: 600; }
   .cc-table td:nth-child(5) { order: 5; flex: 1 1 100%; font-size: .8rem; }
   .cc-table td:nth-child(6) { order: 6; flex: 1 1 100%; display: flex; gap: .35rem; justify-content: flex-end; }
+
+  /* savings history: row -> card, so the bucket picker gets a full line */
+  .savings-table, .savings-table tbody { display: block; }
+  .savings-table thead { display: none; }
+  .savings-table tr {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem;
+    padding: .5rem .6rem; margin-bottom: .4rem;
+    border: 1px solid var(--bs-border-color); border-radius: .6rem;
+  }
+  .savings-table td { display: block; border: 0 !important; padding: 0 !important; }
+  .savings-table td:empty { display: none; }
+  .savings-table td:nth-child(1) { order: 3; flex: 1 1 100%; font-size: .75rem; color: var(--bs-secondary-color); }
+  .savings-table td:nth-child(2) { order: 1; flex: 1 1 55%; font-weight: 600; }
+  .savings-table td:nth-child(3) { order: 4; flex: 1 1 55%; }
+  .savings-table td:nth-child(4) { order: 5; flex: 1 1 100%; font-size: .8rem; color: var(--bs-secondary-color); }
+  .savings-table td:nth-child(5) { order: 2; margin-left: auto; font-weight: 600; }
 }
 
 .cc-pills { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; gap: .25rem; }
@@ -365,9 +381,9 @@ details > summary { list-style-position: inside; }
               <button id="savings-name-save" class="btn btn-outline-primary" type="button">Save</button>
             </div>
             <div class="d-flex gap-2 flex-wrap">
-              <button id="savings-deposit-btn" class="btn btn-success btn-sm" type="button">Move to savings account</button>
-              <button id="savings-withdraw-btn" class="btn btn-outline-primary btn-sm" type="button">Move back to checking</button>
-              <button id="savings-adjust-btn" class="btn btn-outline-secondary btn-sm" type="button">Adjust balance</button>
+              <button id="savings-deposit-btn" class="btn btn-success btn-sm" type="button">Add money to a bucket</button>
+              <button id="savings-withdraw-btn" class="btn btn-outline-primary btn-sm" type="button">Withdraw to checking</button>
+              <button id="savings-adjust-btn" class="btn btn-outline-secondary btn-sm" type="button">Adjust a bucket</button>
             </div>
             <span id="savings-status" class="small d-block mt-2"></span>
           </div>
@@ -421,13 +437,29 @@ details > summary { list-style-position: inside; }
         </div>
       </div>
     </div>
+    <div class="card mb-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+          <div>
+            <h5 class="mb-1">Buckets</h5>
+            <p class="text-muted small mb-0">Earmarks inside the account — the total is still the account balance. A goal is optional; the bar fills as the bucket does.</p>
+          </div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button id="bucket-transfer" class="btn btn-outline-primary btn-sm" type="button">Move between buckets</button>
+            <button id="bucket-new" class="btn btn-primary btn-sm" type="button">+ New bucket</button>
+          </div>
+        </div>
+        <div class="row g-3 mt-1" id="bucket-list"></div>
+        <span id="bucket-status" class="small d-block mt-2"></span>
+      </div>
+    </div>
     <div class="card">
       <div class="card-body">
         <h6 class="mb-1">Savings history</h6>
-        <p class="text-muted small mb-2">Every move into or out of the account, and every set-aside, newest first. The account column is the bank balance moving; set-asides stay in checking and only change which category holds the money.</p>
+        <p class="text-muted small mb-2">Every move into or out of the account, and every set-aside, newest first. The account column is the bank balance moving; set-asides stay in checking and only change which category holds the money. Pick a bucket in a row to re-tag an older move.</p>
         <div class="table-responsive mb-3">
-          <table class="table table-sm mb-0">
-            <thead><tr><th>Date</th><th>What</th><th>Note</th><th class="text-end">Account</th></tr></thead>
+          <table class="table table-sm mb-0 savings-table">
+            <thead><tr><th>Date</th><th>What</th><th>Bucket</th><th>Note</th><th class="text-end">Account</th></tr></thead>
             <tbody id="savings-history-body"></tbody>
           </table>
         </div>
@@ -570,7 +602,7 @@ details > summary { list-style-position: inside; }
               <button id="data-new" class="btn btn-outline-danger btn-sm">Start fresh</button>
             </div>
             <p class="small text-muted mt-2 mb-0">Import is for a <code>budget.db</code> from another copy of this app — an older version, or a different Google account. The file is checked first, the budget you have now is copied to Google Drive, and only then is it replaced.</p>
-            <p class="small text-muted mt-1 mb-0">App version 24</p>
+            <p class="small text-muted mt-1 mb-0">App version 25</p>
           </div>
         </div>
       </div>
@@ -862,6 +894,32 @@ details > summary { list-style-position: inside; }
   </div>
 </div>
 
+<div class="modal fade" id="bucket-modal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="bucket-modal-title">New bucket</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-12">
+            <label class="form-label small mb-0">Name</label>
+            <input type="text" class="form-control form-control-sm" id="bucket-modal-name" maxlength="40" placeholder="Emergency fund">
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-0">Goal (optional)</label>
+            <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="bucket-modal-goal" placeholder="0.00">
+          </div>
+        </div>
+        <div id="bucket-modal-preview" class="small mt-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-danger btn-sm me-auto d-none" id="bucket-modal-delete">Delete</button>
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="bucket-modal-save">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" id="savings-modal" tabindex="-1">
   <div class="modal-dialog">
     <div class="modal-content">
@@ -876,6 +934,18 @@ details > summary { list-style-position: inside; }
           <div class="col-6">
             <label class="form-label small mb-0">Date</label>
             <input type="date" class="form-control form-control-sm" id="savings-modal-date">
+          </div>
+          <div class="col-12" id="savings-modal-bucket-wrap">
+            <label class="form-label small mb-0" id="savings-modal-bucket-label">Bucket</label>
+            <select class="form-select form-select-sm" id="savings-modal-bucket"></select>
+          </div>
+          <div class="col-6 d-none" id="savings-modal-from-wrap">
+            <label class="form-label small mb-0">From bucket</label>
+            <select class="form-select form-select-sm" id="savings-modal-from"></select>
+          </div>
+          <div class="col-6 d-none" id="savings-modal-to-wrap">
+            <label class="form-label small mb-0">To bucket</label>
+            <select class="form-select form-select-sm" id="savings-modal-to"></select>
           </div>
           <div class="col-12 d-none" id="savings-modal-cat-wrap">
             <label class="form-label small mb-0">Put it back into</label>
@@ -899,8 +969,8 @@ details > summary { list-style-position: inside; }
 <script>window.SQLJS_BASE = "https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/";</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
-<script src="backend.js?v=24"></script>
-<script src="drive.js?v=24"></script>
-<script src="app.js?v=24"></script>
+<script src="backend.js?v=25"></script>
+<script src="drive.js?v=25"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

@@ -4,13 +4,13 @@ Zero-based envelope budgeting PWA. **No backend**: Google Drive holds the durabl
 
 ## Stack
 
-Plain JS, no bundler. `index.html` loads bootstrap@5.3.0 + sql.js@1.10.3 from the jsDelivr CDN, then `backend.js` → `drive.js` → `app.js` (all with `?v=18` cache-busting). `drive.js` lazily loads `https://accounts.google.com/gsi/client` itself, so there is no extra script tag to manage.
+Plain JS, no bundler. `index.html` loads bootstrap@5.3.0 + sql.js@1.10.3 from the jsDelivr CDN, then `backend.js` → `drive.js` → `app.js` (all with a `?v=N` cache-busting query, currently `?v=25`). `drive.js` lazily loads `https://accounts.google.com/gsi/client` itself, so there is no extra script tag to manage.
 
 - `index.html` — UI (Bootstrap 5)
 - `app.js` — frontend behavior + two-way Drive sync orchestration
 - `backend.js` — SQL.js (WASM SQLite) data layer; `budget.db` is a plain SQLite file
 - `drive.js` — Google sign-in (Google Identity Services token model) and Drive sync
-- `manifest.json` / `sw.js` — PWA; service-worker cache is named `roux-budget-web-v18`
+- `manifest.json` / `sw.js` — PWA; service-worker cache is named `roux-budget-web-v25`
 - `icons/` — PWA icons
 - `reference/` — **gitignored**, local-only copy of the old Flask/Docker version, kept for reference; never deployed
 
@@ -32,8 +32,9 @@ Personal financial data (`budget.db`) is intentionally **not** in this repositor
 - Save → push (media `PATCH` onto the fixed Drive file); load → pull; while open, the app polls Drive every 10 s so other signed-in devices pick up changes.
 - Before each push the app compares Drive's `modifiedTime` with the last one it synced. If another device wrote in between, it stops and shows the conflict banner (use theirs / keep mine) instead of overwriting. Drive sends RFC3339 strings, so every comparison goes through `msOf()` in both `app.js` and `drive.js` — `Number('2026-11-12T10:00:00Z')` is `NaN`, which silently disabled this whole guard.
 - Before creating a `budget.db`, `drive.js` looks for one (`findByName`, then `listBudgetFiles` for any `*.db` this app can see). A failed lookup aborts the upload with a visible sync error; if the budget exists under another name the push fails with `code: 'PICK_FILE'` (not retried) so the user picks it in Settings. Several `budget.db` files → the app asks which one is the user's (`renderFoundFiles`/`adoptDriveFile`) and remembers the id in `budget.gsync.file_id`. Never POST a second budget file to recover from an error.
-- `Drive.listBudgetFiles()` ignores `budget-backup-*` and `budget-before-merge-*`, so restorable copies never appear in the "which file is mine?" list.
+- `Drive.listBudgetFiles()` ignores `budget-backup-*`, `budget-before-merge-*` and `budget-before-upgrade-*`, so restorable copies never appear in the "which file is mine?" list.
 - Failed pushes retry with backoff (5 attempts) and immediately on the `online` event.
+- The first time a pre-bucket file is opened, `Backend.loadFromBinary` keeps the untouched bytes and `app.js` uploads them once as `budget-before-upgrade-<stamp>.db` before/alongside the first save. The bytes are parked in IndexedDB (`preupgrade.db`) until Drive accepts them, so closing the tab or being offline cannot lose the safety copy. `listBudgetFiles()` ignores the `budget-before-upgrade-` prefix.
 - Once a day the app uploads `budget-backup-YYYY-MM-DD.db` to Drive and keeps the last 7 (`maybeDailyBackup`). Period-close backups (`budget-backup-<timestamp>.db`) and pre-merge copies (`budget-before-merge-<timestamp>.db`) are left alone by that pruning, so a wrong category merge stays recoverable.
 - Every delete offers Undo for 12 s, implemented by restoring a DB snapshot taken right before the mutation.
 - First sign-in: an existing local budget is uploaded once (never silently overwritten). A new device opens the budget already in Drive; a Drive that cannot be read shows "Try again", never "start a new budget".
@@ -45,6 +46,7 @@ All of this lives inside `budget.db`, so Drive sync, conflict handling, backups 
 
 - **Transfers are a split-shaped pair, not a table.** Head `allocation` +X under `__split__`, child +X destination, child −X source; all three rows carry `source='transfer'`. `summary()` then moves the money between envelopes and the total is unchanged, and the existing split rendering groups the three rows.
 - **`savings_events`** is the bank savings account, outside the checking budget. Signed `amount`, `kind` in `deposit|withdrawal|adjust`, `tx_id` points at the transaction that carried the money. The account balance is `SUM(amount)`, never cached. `savings_category` (the staging envelope in checking) and `savings_account_name` live in the `app_config` JSON.
+- **Savings buckets** are earmarks inside that account: `savings_categories(id, name, goal)` plus `savings_events.category_id` and `transfer_group`. A bucket's balance is `SUM(amount)` for its rows; the account is still the sum of every row. A bucket-to-bucket move is two `kind='adjust'` rows sharing a `transfer_group` (negative from, positive to), so the total does not change and an older app still reads them as ordinary adjustments. Every savings row belongs to a bucket: `_ensureSavingsBuckets()` creates "General" and adopts any NULL row (a pre-bucket file, or a row written by an older device). A bucket with history cannot be deleted, and one leg of a transfer cannot be re-tagged. The migration is additive only (`ALTER TABLE ... ADD COLUMN`, guarded by `PRAGMA table_info`), so old and new devices can share one file during a release.
 - **`credit_cards`, `credit_card_charges`, `credit_card_charge_parts`, `cc_payments`** hold card spending until the card is paid. `owed = max(0, charges − payments)` comes from a FIFO replay of the payment log, never from a cached `paid_amount`; a charge may only be edited/deleted while no payment has consumed it. A charge can be split across categories (`credit_card_charge_parts`, amounts must add up to the charge); a one-part split is normalised back to the charge's `category`, and the payment walk consumes a split charge's parts in stored order.
 - **`cc_payments.tx_id` and `savings_events.tx_id` are deliberately not foreign keys.** Period close wipes `transactions`, and a cascade would erase the payment/savings history — the card would look unpaid again and the savings balance would vanish. Both ledgers must outlive transaction detail; `_deleteTransaction` removes the matching ledger row when its transaction is deleted.
 - **System rows are read-only.** Rows with `source` in `transfer`, `cc_payment`, `savings`, `savings_withdrawal` are refused by `_updateTransaction` and `_splitTransaction` (and render without ✎ in the Transactions tab). Editing one leg would unbalance a pair or desync a ledger; delete the head and redo it.
@@ -66,6 +68,7 @@ python3 -m http.server 8080   # → http://localhost:8080
 ## Git (from this machine)
 
 - Commit identity: `Jesse1287 <jesse@users.noreply.github.com>` (already set in this repo's local git config).
+- Revert points: `stable-v23` is the last build before credit-card tabs and savings buckets (`4900551`); `stable-v24` is the credit-card-tabs build (`bf7f2f9`). To revert, check out the tag on a branch, bump the service-worker `CACHE` and the three `?v=` queries **forward** (never backwards), commit and push. A cache name that moves backwards leaves phones on the bad build.
 - Push with the GitHub token at `/home/Jesse/.github-token` using a **one-shot URL** (never store the token in `.git/config`) and redact it in any logged output:
 
 ```bash
