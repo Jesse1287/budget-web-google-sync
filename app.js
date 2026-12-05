@@ -672,7 +672,7 @@ async function loadSummary() {
     const cls = over ? 'over' : '';
     const bal = e.available === null ? '—' : `<span class="${over ? 'neg' : ''}">${fmt(e.available)}</span>`;
     const tag = over ? ' <span class="badge text-bg-danger">over</span>' : '';
-    return `<tr class="${cls}"><td>${esc(e.name)}${tag}</td><td class="text-end">${bal}</td></tr>`;
+    return `<tr class="cat-row ${catClass(e.name)} ${cls}"><td><span class="cat-name ${catClass(e.name)}"><span class="bk-dot"></span>${esc(e.name)}</span>${tag}</td><td class="text-end">${bal}</td></tr>`;
   }).join('');
   allocEnvelopes = s.envelopes.filter(e => e.available !== null);
   updateTransferPreview();
@@ -793,11 +793,13 @@ async function loadReview() {
   $('review-body').innerHTML = `<table class="table table-sm mb-0"><thead><tr><th>Date</th><th>Description</th><th class="text-end">Amount</th><th>Assign to</th></tr></thead><tbody>` +
     txs.map(t => {
       const hint = hints[t.description];
-      return `<tr><td>${t.date}</td><td>${esc(t.description)}</td><td class="text-end neg">${fmt(Math.abs(t.amount))}</td>
-      <td><select class="form-select form-select-sm review-assign" data-id="${t.id}" style="max-width:170px">${categories.map(c => `<option value="${esc(c)}" ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
-      <button class="btn btn-outline-secondary btn-sm ms-1 tx-edit" data-id="${t.id}" data-d="${t.date}" data-n="${esc(t.description)}" data-a="${Math.abs(t.amount)}" data-c="${esc(t.category)}" data-t="expense" data-head="0" title="Edit">✎</button>
-      <button class="btn btn-outline-secondary btn-sm ms-1 tx-split" data-id="${t.id}" data-desc="${esc(t.description)}" data-amt="${Math.abs(t.amount)}">Split</button>
-      ${hint ? `<button class="btn btn-outline-info btn-sm ms-1 tx-hint" data-id="${t.id}" data-cat="${esc(hint)}" title="Suggested from past purchases">→ ${esc(hint)}</button>` : ''}</td></tr>`;
+      return `<tr class="review-row"><td>${t.date}</td><td>${esc(t.description)}</td><td class="text-end neg">${fmt(Math.abs(t.amount))}</td>
+      <td><div class="d-flex flex-wrap align-items-center gap-1">
+        <select class="form-select form-select-sm review-assign" data-id="${t.id}" style="max-width:170px">${categories.map(c => `<option value="${esc(c)}" ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <button class="btn btn-outline-secondary btn-sm tx-edit" data-id="${t.id}" data-d="${t.date}" data-n="${esc(t.description)}" data-a="${Math.abs(t.amount)}" data-c="${esc(t.category)}" data-t="expense" data-head="0" title="Edit">✎</button>
+        <button class="btn btn-outline-secondary btn-sm tx-split" data-id="${t.id}" data-desc="${esc(t.description)}" data-amt="${Math.abs(t.amount)}">Split</button>
+        ${hint ? `<button class="btn btn-outline-info btn-sm tx-hint" data-id="${t.id}" data-cat="${esc(hint)}" title="Suggested from past purchases">→ ${esc(hint)}</button>` : ''}
+      </div></td></tr>`;
     }).join('') + '</tbody></table>';
 }
 async function loadTransactions(reset) {
@@ -842,8 +844,8 @@ async function loadTransactions(reset) {
     const catCell = parent
       ? `<td><span class="badge text-bg-light border">${esc(headLabel(t))}</span></td>`
       : readOnly
-        ? `<td>${esc(t.category)}</td>`
-        : `<td><select class="form-select form-select-sm tx-cat" data-id="${t.id}">${catOpts(t.category)}</select>${t.category === REVIEW_CAT && hint ? `<div class="mt-1"><button class="btn btn-outline-info btn-sm tx-hint" data-id="${t.id}" data-cat="${esc(hint)}" title="Suggested from past purchases">→ ${esc(hint)}</button></div>` : ''}</td>`;
+        ? `<td>${catNameHtml(t.category)}</td>`
+        : `<td><select class="form-select form-select-sm tx-cat ${catClass(t.category)}" data-id="${t.id}">${catOpts(t.category)}</select>${t.category === REVIEW_CAT && hint ? `<div class="mt-1"><button class="btn btn-outline-info btn-sm tx-hint" data-id="${t.id}" data-cat="${esc(hint)}" title="Suggested from past purchases">→ ${esc(hint)}</button></div>` : ''}</td>`;
     const editAmt = t.type === 'expense' ? Math.abs(t.amount) : t.amount;
     const canSplit = !readOnly && t.type !== 'allocation' && (parent ? t.type === 'expense' : true);
     const split = canSplit ? `<button class="btn btn-outline-secondary btn-sm tx-split" data-id="${t.id}" data-desc="${esc(t.description)}" data-amt="${Math.abs(t.amount)}">Split</button>` : '';
@@ -854,15 +856,15 @@ async function loadTransactions(reset) {
     const sign = k.amount < 0 ? 'neg' : 'pos';
     const editAmt = k.type === 'expense' ? Math.abs(k.amount) : k.amount;
     const edit = sysRow(k.source) ? '' : `<button class="btn btn-outline-secondary btn-sm tx-edit" data-id="${k.id}" data-d="${k.date}" data-n="${esc(k.description)}" data-a="${editAmt}" data-c="${esc(k.category)}" data-t="${k.type}" data-head="0" title="Edit">✎</button>`;
-    return `<tr class="tx-child"><td></td><td class="ps-4">↳ <span class="text-muted">${esc(k.category)}</span><span class="d-md-none text-muted small"> · part of ${esc(k.description)}</span></td><td></td><td class="text-end ${sign}">${fmt(k.amount)}</td><td class="text-end tx-actions">${edit}</td></tr>`;
+    return `<tr class="tx-child"><td></td><td class="ps-4">↳ ${catNameHtml(k.category)}<span class="d-md-none text-muted small"> · part of ${esc(k.description)}</span></td><td></td><td class="text-end ${sign}">${fmt(k.amount)}</td><td class="text-end tx-actions">${edit}</td></tr>`;
   };
   const orphanHtml = t => {
     const sign = t.amount < 0 ? 'neg' : 'pos';
     const editAmt = t.type === 'expense' ? Math.abs(t.amount) : t.amount;
     const readOnly = sysRow(t.source);
     const catCell = readOnly
-      ? `<td>${esc(t.category)}</td>`
-      : `<td><select class="form-select form-select-sm tx-cat" data-id="${t.id}">${catOpts(t.category)}</select></td>`;
+      ? `<td>${catNameHtml(t.category)}</td>`
+      : `<td><select class="form-select form-select-sm tx-cat ${catClass(t.category)}" data-id="${t.id}">${catOpts(t.category)}</select></td>`;
     const edit = readOnly ? '' : `<button class="btn btn-outline-secondary btn-sm tx-edit" data-id="${t.id}" data-d="${t.date}" data-n="${esc(t.description)}" data-a="${editAmt}" data-c="${esc(t.category)}" data-t="${t.type}" data-head="0" title="Edit">✎</button>`;
     const del = readOnly ? '' : `<button class="btn btn-outline-danger btn-sm tx-del" data-id="${t.id}" title="Delete" aria-label="Delete">×</button>`;
     return `<tr class="tx-child"><td>${t.date}</td><td class="ps-4">↳ <span class="text-muted">part of a split not on this page</span></td>${catCell}<td class="text-end ${sign}">${fmt(t.amount)}</td><td class="text-end tx-actions">${edit}${del}</td></tr>`;
@@ -1049,6 +1051,7 @@ const pkBalanceCents = card => Math.round(pkBalanceOf(card) * 100);
 const pkRowName = i => (i.closest('.pk-row').querySelector('.pk-cat-name').value || '').trim();
 
 const pkRowHTML = (cat, amt) => `<div class="pk-row d-flex align-items-center gap-2 mb-1">
+  <span class="cat-name pk-cat-dot ${catClass(cat)}" aria-hidden="true"><span class="bk-dot"></span></span>
   <input class="form-control form-control-sm flex-grow-1 pk-cat-name" list="pk-envelopes" value="${esc(cat)}">
   <input type="number" step="0.01" min="0" class="form-control form-control-sm pk-cat-amt" style="max-width:110px" value="${Number(amt).toFixed(2)}">
   <button class="btn btn-outline-secondary btn-sm pk-rm-line" title="Remove">×</button>
@@ -1068,10 +1071,10 @@ const pkCollect = card => {
   };
 };
 
-function pkCardHTML(pk, isNew) {
+function pkCardHTML(pk, isNew, colorIndex) {
   const allocRows = (pk.allocations || []).filter(a => a.amount > 0).map(a => pkRowHTML(a.category, a.amount)).join('');
   return `<div class="col-12 col-md-6">
-    <div class="card h-100 pk-card" data-id="${pk.id}">
+    <div class="card h-100 pk-card ${bkClass(colorIndex || 0)}" data-id="${pk.id}">
       <div class="card-body p-3">
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
           <input class="form-control form-control-sm fw-bold pk-name" value="${esc(pk.name)}" placeholder="Check name">
@@ -1169,11 +1172,11 @@ function pkBudgetLive() {
 function pkBudgetCardHTML(totals) {
   const grand = Object.values(totals).reduce((s, v) => s + v, 0) || 0;
   const rows = Object.entries(totals).sort((a, b) => b[1] - a[1]);
-  return `<div class="card border-info">
+  return `<div class="card pk-budget-card bk-c4">
     <div class="card-body p-3">
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
         <h6 class="mb-0">Monthly Budget <span class="text-muted small fw-normal">— total of all checks, by category</span></h6>
-        <span class="badge bg-info fs-6">${fmt(grand)}</span>
+        <span class="badge rounded-pill pk-budget-total">${fmt(grand)}</span>
       </div>
       ${rows.length ? rows.map(([cat, amt]) => `<div class="d-flex justify-content-between align-items-center small border-bottom border-opacity-25 py-1"><span>${esc(cat)}</span><span class="fw-semibold">${fmt(amt)}</span></div>`).join('') : '<p class="text-muted small mb-0">No category amounts yet.</p>'}
       <p class="text-muted small mb-0 mt-2">Updates live as you edit the checks below.</p>
@@ -1313,7 +1316,7 @@ async function loadPaychecks(force) {
   if (!income.length) {
     html += `<div class="col-12"><div class="card"><div class="card-body text-center small text-muted py-4">No checks saved yet. Click "+ New check" to make a reusable template, or open the Help tab for the setup steps.</div></div></div>`;
   } else {
-    html += income.map(pk => pkCardHTML(pk, false)).join('');
+    html += income.map((pk, i) => pkCardHTML(pk, false, i)).join('');
   }
   $('paycheck-cards').innerHTML = html;
   document.querySelectorAll('#paycheck-cards .pk-card').forEach(card => { pkSyncAllocHint(card); pkUpdateSum(card); });
@@ -1331,7 +1334,7 @@ async function loadReport() {
     return;
   }
   const rows = amts => amts.length
-    ? amts.map(x => `<tr><td>${esc(x.category || x.name || '')}</td><td class="text-end">${fmt(x.amount)}</td></tr>`).join('')
+    ? amts.map(x => `<tr><td>${x.category ? catNameHtml(x.category) : esc(x.name || '')}</td><td class="text-end">${fmt(x.amount)}</td></tr>`).join('')
     : '<tr><td class="text-muted" colspan="2">None.</td></tr>';
   const sav = s.savings || { to: 0, from: 0 };
   const savLine = (sav.to || sav.from)
@@ -1340,15 +1343,20 @@ async function loadReport() {
         <span class="text-muted">Saving is not counted as spending, and money coming back is not income.</span>
       </div></div></div>`
     : '';
-  $('report-body').innerHTML = `<div class="row g-3">
+  $('report-body').innerHTML = `<div class="row g-2 mb-3">
+    <div class="col-4"><div class="stat-tile stat-good h-100"><div class="stat-num">${fmt(s.received)}</div><div class="stat-label">received</div></div></div>
+    <div class="col-4"><div class="stat-tile stat-bad h-100"><div class="stat-num">${fmt(s.spent)}</div><div class="stat-label">spent</div></div></div>
+    <div class="col-4"><div class="stat-tile stat-plain h-100"><div class="stat-num">${fmt(s.net)}</div><div class="stat-label">net</div></div></div>
+  </div>
+  <div class="row g-3">
     <div class="col-md-6"><div class="card h-100"><div class="card-body">
-      <h6 class="mb-1">Income received <span class="badge bg-success">${fmt(s.received)}</span></h6>
+      <h6 class="mb-1">Income received</h6>
       <p class="text-muted small mb-2">Planned from check templates: ${fmt(s.planned)}</p>
       <table class="table table-sm mb-0"><tbody>${rows(s.income_detail.map(d => ({ name: d.name + (d.count > 1 ? ` (x${d.count})` : ''), amount: d.amount })))}</tbody></table>
     </div></div></div>
     <div class="col-md-6"><div class="card h-100"><div class="card-body">
-      <h6 class="mb-1">Spent <span class="badge bg-danger">${fmt(s.spent)}</span></h6>
-      <p class="text-muted small mb-2">Net this month <span class="${s.net < 0 ? 'neg' : ''}">${fmt(s.net)}</span></p>
+      <h6 class="mb-1">Spent</h6>
+      <p class="text-muted small mb-2">Expenses recorded this month.</p>
       <table class="table table-sm mb-0"><tbody>${rows(s.expenses)}</tbody></table>
     </div></div></div>
     ${savLine}
@@ -1382,6 +1390,13 @@ function setBucketStatus(msg, cls) {
 // color stays with its money; adding or deleting shifts the ones after it.
 const BUCKET_COLORS = 8;
 const bkClass = i => 'bk-c' + (Math.max(0, Number(i) || 0) % BUCKET_COLORS);
+// Categories follow the same palette, so a category's colour is the same on
+// the Categories tab, a transaction, a check split and the report.
+const catClass = name => {
+  const i = categories.indexOf(name);
+  return i < 0 ? '' : bkClass(i);
+};
+const catNameHtml = name => `<span class="cat-name ${catClass(name)}"><span class="bk-dot"></span>${esc(name)}</span>`;
 function bucketColorMap() {
   const map = new Map();
   ((savingsData && savingsData.buckets) || []).forEach((b, i) => map.set(String(b.id), bkClass(i)));
@@ -2064,15 +2079,19 @@ function ccAllHtml() {
   }
   const totalUnpaid = r2(rows.reduce((s, r) => s + r.unpaid, 0));
   const totalPaid = r2(cards.reduce((s, c) => s + (c.paid_total || 0), 0));
-  const wouldLeft = r2(rows.reduce((t, r) => t + (r.after === null ? 0 : r.after), 0));
+  // The whole checking balance minus every unpaid charge, not just the
+  // categories these cards happen to touch: money in untouched envelopes is
+  // still money available to pay the card.
+  const checking = r2((ccSummary && ccSummary.balance) || 0);
+  const wouldLeft = r2(checking - totalUnpaid);
   const red = rows.filter(r => r.after !== null && r.after < 0);
   const missing = rows.filter(r => r.now === null);
   return `<div class="card mb-3">
     <div class="card-body">
       <h5 class="mb-1">If every card were paid today</h5>
-      <p class="text-muted small mb-3">What each category would really have left after paying off <strong>all</strong> card charges. Green is yours to keep, red is still on a card.</p>
+      <p class="text-muted small mb-3">Your whole checking balance minus what is still on the cards — then what each category would really have left. Green is yours to keep, red is still on a card.</p>
       <div class="row g-2 mb-3">
-        <div class="col-6 col-md-4"><div class="stat-tile stat-good"><div class="stat-num">${fmt(wouldLeft)}</div><div class="stat-label">left if paid today</div></div></div>
+        <div class="col-6 col-md-4"><div class="stat-tile stat-good"><div class="stat-num">${fmt(wouldLeft)}</div><div class="stat-label">left in checking</div><div class="stat-note">${fmt(checking)} − ${fmt(totalUnpaid)} on cards</div></div></div>
         <div class="col-6 col-md-4"><div class="stat-tile stat-bad"><div class="stat-num">${fmt(totalUnpaid)}</div><div class="stat-label">still on cards</div></div></div>
         <div class="col-12 col-md-4"><div class="stat-tile stat-plain"><div class="stat-num">${fmt(totalPaid)}</div><div class="stat-label">already paid</div></div></div>
       </div>
@@ -2310,7 +2329,7 @@ async function saveCcSplit() {
 
 function renderEnvChips() {
   $('env-chips').innerHTML = envDraft.length
-    ? envDraft.map((c, i) => `<span class="badge bg-light text-dark border me-1 mb-1">${esc(c)} <button type="button" class="btn btn-sm p-0 ms-1 env-rm" data-i="${i}" title="Remove">×</button></span>`).join('')
+    ? envDraft.map((c, i) => `<span class="env-chip ${catClass(c) || bkClass(i)}"><span class="bk-dot"></span>${esc(c)} <button type="button" class="btn btn-sm env-rm" data-i="${i}" title="Remove ${esc(c)}" aria-label="Remove ${esc(c)}">×</button></span>`).join('')
     : '<span class="text-muted small">No categories yet.</span>';
 }
 
@@ -2374,24 +2393,24 @@ async function loadOverview() {
   const review = s.needs_review.length;
   const emptyBudget = envelopes.length === 0;
 
-  const stat = (label, value, sub, cls) => `<div class="col-12 col-sm-4">
-    <div class="card h-100"><div class="card-body py-3">
-      <div class="text-muted small text-uppercase" style="letter-spacing:.04em">${esc(label)}</div>
-      <div class="fs-3 fw-bold ${cls || ''}" style="font-variant-numeric: tabular-nums">${fmt(value)}</div>
-      <div class="small text-muted">${sub}</div>
-    </div></div></div>`;
+  const stat = (label, value, sub, cls, accent) => `<div class="col-12 col-sm-4">
+    <div class="stat-card ${accent} h-100">
+      <div class="stat-eyebrow">${esc(label)}</div>
+      <div class="stat-big ${cls || ''}">${fmt(value)}</div>
+      <div class="stat-sub">${sub}</div>
+    </div></div>`;
 
   const top = envelopes.slice(0, 6);
   const more = envelopes.length - top.length;
   const envRows = top.length
-    ? top.map(e => `<tr><td>${esc(e.name)}</td><td class="text-end ${e.available < 0 ? 'neg' : ''}">${fmt(e.available)}</td></tr>`).join('')
+    ? top.map(e => `<tr><td><span class="cat-name ${catClass(e.name)}"><span class="bk-dot"></span>${esc(e.name)}</span></td><td class="text-end ${e.available < 0 ? 'neg' : ''}">${fmt(e.available)}</td></tr>`).join('')
     : '<tr><td class="text-muted" colspan="2">No categories yet.</td></tr>';
   const envMore = more > 0
     ? `<tr><td colspan="2" class="text-muted small">…and ${more} more — open Categories for the full list.</td></tr>`
     : '';
 
   const cardRows = cards.length
-    ? cards.map(c => `<tr><td>${esc(c.name)}</td><td class="text-end ${c.owed > 0 ? 'neg' : 'text-muted'}">${c.owed > 0 ? fmt(c.owed) : 'paid'}</td></tr>`).join('')
+    ? cards.map((c, i) => `<tr><td><span class="cat-name ${bkClass(i)}"><span class="bk-dot"></span>${esc(c.name)}</span></td><td class="text-end ${c.owed > 0 ? 'neg' : 'text-muted'}">${c.owed > 0 ? fmt(c.owed) : 'paid'}</td></tr>`).join('')
     : '<tr><td class="text-muted" colspan="2">No cards tracked.</td></tr>';
 
   const monthName = (() => {
@@ -2408,32 +2427,32 @@ async function loadOverview() {
   const warn = negatives.length
     ? `<div class="alert alert-warning small mb-3">
         <strong>${negatives.length} categor${negatives.length === 1 ? 'y is' : 'ies are'} in the red</strong> (${negatives.slice(0, 3).map(e => esc(e.name)).join(', ')}${negatives.length > 3 ? '…' : ''}) — that money is already promised to something.
-        <button class="btn btn-sm btn-outline-dark ms-1" data-goto="categories">Open Categories</button>
+        <button class="btn btn-sm btn-outline-primary ms-1" data-goto="categories">Open Categories</button>
       </div>`
     : '';
   const setupCallout = emptyBudget
     ? `<div class="alert alert-info small mb-3">
         <strong>Nothing budgeted yet.</strong> Add your categories first, then enter today's balance as income.
-        <button class="btn btn-sm btn-outline-dark ms-1" data-goto="categories">Open Categories</button>
+        <button class="btn btn-sm btn-outline-primary ms-1" data-goto="categories">Open Categories</button>
       </div>`
     : '';
   const reviewCallout = review > 0
     ? `<div class="alert alert-info small mb-3">
         <strong>${review} expense${review === 1 ? '' : 's'} need${review === 1 ? 's' : ''} a category.</strong>
-        <button class="btn btn-sm btn-outline-dark ms-1" data-goto="review">Review them</button>
+        <button class="btn btn-sm btn-outline-primary ms-1" data-goto="review">Review them</button>
       </div>`
     : '';
 
   $('overview-body').innerHTML = `
     <div class="row g-3 mb-3">
       ${stat('Cash on hand', cash, 'Checking ' + fmt(s.balance) + ' · Savings ' + fmt(savings.balance),
-             cash < 0 ? 'neg' : '')}
+             cash < 0 ? 'neg' : '', 'bk-c2')}
       ${stat('Card debt', debt, cards.length
                ? cards.length + ' card' + (cards.length === 1 ? '' : 's') + ' tracked'
                : 'No cards tracked',
-             debt > 0 ? 'neg' : '')}
+             debt > 0 ? 'neg' : '', 'bk-c0')}
       ${stat('Net of debt', net, debt > 0 ? 'Cash minus what you owe' : 'No card debt — this is all yours',
-             net < 0 ? 'neg' : 'pos')}
+             net < 0 ? 'neg' : '', 'bk-c4')}
     </div>
 
     ${setupCallout}
@@ -2442,7 +2461,7 @@ async function loadOverview() {
 
     <div class="row g-3 mb-3">
       <div class="col-12 col-lg-6">
-        <div class="card h-100">
+        <div class="card cash-card h-100">
           <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-1">
               <h6 class="mb-0">Where the cash is</h6>
@@ -2463,7 +2482,7 @@ async function loadOverview() {
         </div>
       </div>
       <div class="col-12 col-lg-6">
-        <div class="card h-100">
+        <div class="card owe-card h-100">
           <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-1">
               <h6 class="mb-0">What you owe</h6>
@@ -2481,7 +2500,7 @@ async function loadOverview() {
       </div>
     </div>
 
-    <div class="card">
+    <div class="card month-card">
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
           <h6 class="mb-0">${monthName}</h6>
@@ -2496,7 +2515,7 @@ async function loadOverview() {
       </div>
     </div>
 
-    <div class="card mt-3">
+    <div class="card trend-card mt-3">
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
           <h6 class="mb-0">Net worth trend</h6>
@@ -2757,7 +2776,8 @@ function addEditPart() {
 }
 
 function addPaycheck() {
-  const html = pkCardHTML({ id: '', name: '', balance: 0, allocations: [] }, true);
+  const counts = document.querySelectorAll('#paycheck-cards .pk-card').length;
+  const html = pkCardHTML({ id: '', name: '', balance: 0, allocations: [] }, true, counts - 1);
   const budget = $('pk-budget');
   if (budget) budget.insertAdjacentHTML('afterend', html);
   else $('paycheck-cards').insertAdjacentHTML('beforeend', html);
@@ -3289,6 +3309,11 @@ $('pk-new').addEventListener('click', addPaycheck);
 $('paycheck-cards').addEventListener('input', e => {
   const inp = e.target.closest('.pk-balance, .pk-cat-amt, .pk-cat-name');
   if (!inp) return;
+  if (inp.classList.contains('pk-cat-name')) {
+    const row = inp.closest('.pk-row');
+    const dot = row && row.querySelector('.pk-cat-dot');
+    if (dot) dot.className = 'cat-name pk-cat-dot ' + catClass(inp.value.trim());
+  }
   const card = inp.closest('.pk-card');
   if (card) { pkDirty = true; pkUpdateSum(card); }
 });
@@ -3482,7 +3507,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=26', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=27', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };
