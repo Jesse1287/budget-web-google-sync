@@ -1362,7 +1362,12 @@ function setSavingsStatus(msg, cls) {
   const el = $('savings-status');
   if (!el) return;
   el.textContent = msg || '';
-  el.className = 'small d-block mt-2 ' + (cls || 'text-muted');
+  // The status sits on the colored account hero, so map the usual Bootstrap
+  // tones onto the light-on-gradient palette.
+  const tone = /success/.test(cls || '') ? ' is-ok'
+    : /warning/.test(cls || '') ? ' is-warn'
+      : /danger/.test(cls || '') ? ' is-bad' : '';
+  el.className = 'small hero-status d-block mt-2' + tone;
 }
 
 function setBucketStatus(msg, cls) {
@@ -1370,6 +1375,17 @@ function setBucketStatus(msg, cls) {
   if (!el) return;
   el.textContent = msg || '';
   el.className = 'small d-block mt-2 ' + (cls || 'text-muted');
+}
+
+// ---------- bucket colors ----------
+// One palette, assigned by position. Renaming does not move a bucket, so the
+// color stays with its money; adding or deleting shifts the ones after it.
+const BUCKET_COLORS = 8;
+const bkClass = i => 'bk-c' + (Math.max(0, Number(i) || 0) % BUCKET_COLORS);
+function bucketColorMap() {
+  const map = new Map();
+  ((savingsData && savingsData.buckets) || []).forEach((b, i) => map.set(String(b.id), bkClass(i)));
+  return map;
 }
 
 // Options for every bucket picker. The balance is in the label so a transfer
@@ -1381,29 +1397,64 @@ function bucketOptions(selected, excludeId) {
   ).join('');
 }
 
-function savingsBucketHtml(b) {
+// History chips only need the name: the row already shows the amount, and a
+// current balance beside a past move reads like it belongs to that move.
+function bucketChipOptions(selected) {
+  const list = (savingsData && savingsData.buckets) || [];
+  return list.map(b =>
+    `<option value="${b.id}" ${String(b.id) === String(selected) ? 'selected' : ''}>${esc(b.name)}</option>`
+  ).join('');
+}
+
+function savingsMixSegments(buckets) {
+  const positive = buckets.reduce((t, b) => t + Math.max(0, b.balance), 0);
+  if (!(positive > 0)) return '<div class="mix-seg empty"></div>';
+  return buckets.map((b, i) => b.balance > 0
+    ? `<div class="mix-seg ${bkClass(i)}" style="flex:${b.balance}" title="${esc(b.name)}: ${fmt(b.balance)}"></div>`
+    : '').join('');
+}
+
+function savingsLegendHtml(buckets) {
+  const positive = buckets.reduce((t, b) => t + Math.max(0, b.balance), 0);
+  if (!buckets.length) return '<span>No buckets yet — the whole account is unassigned.</span>';
+  return buckets.map((b, i) => {
+    const pct = positive > 0 && b.balance > 0 ? Math.round((b.balance / positive) * 100) : 0;
+    return `<span class="mix-key ${b.balance < 0 ? 'is-neg' : ''}"><span class="bk-dot ${bkClass(i)}"></span>${esc(b.name)} <b>${fmt(b.balance)}</b><span class="mix-pct">${b.balance > 0 ? pct + '%' : ''}</span></span>`;
+  }).join('');
+}
+
+function savingsBucketHtml(b, i) {
+  const cls = bkClass(i);
   const hasGoal = b.goal > 0;
   const pct = hasGoal ? Math.max(0, Math.min(100, Math.round((b.balance / b.goal) * 100))) : 0;
   const met = hasGoal && b.balance + 0.005 >= b.goal;
   const left = hasGoal ? Math.max(0, r2(b.goal - b.balance)) : 0;
+  const initial = (String(b.name).match(/[a-z0-9]/i) || ['?'])[0].toUpperCase();
   return `<div class="col-12 col-md-6 col-xl-4" data-bucket="${b.id}">
-    <div class="border rounded p-3 h-100 d-flex flex-column">
-      <div class="d-flex justify-content-between align-items-baseline gap-2">
-        <div class="fw-semibold text-break">${esc(b.name)}</div>
-        <div class="fw-bold ${b.balance < 0 ? 'neg' : ''}">${fmt(b.balance)}</div>
-      </div>
-      ${hasGoal ? `<div class="progress mt-2" style="height:8px" role="progressbar" aria-label="${esc(b.name)} goal" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
-          <div class="progress-bar ${met ? 'bg-success' : 'bg-info'}" style="width:${pct}%"></div>
+    <div class="bucket-card ${cls} h-100 d-flex flex-column">
+      <div class="d-flex align-items-center gap-2">
+        <span class="bucket-avatar" aria-hidden="true">${esc(initial)}</span>
+        <div class="flex-grow-1 min-w-0">
+          <div class="fw-semibold text-break lh-sm">${esc(b.name)}</div>
+          <div class="small text-muted">${hasGoal ? pct + '% of goal' : 'No goal set'}</div>
         </div>
-        <div class="small ${met ? 'text-success' : 'text-muted'} d-flex justify-content-between gap-2 mt-1">
-          <span>${met ? 'Goal met ✓' : fmt(left) + ' to go'}</span><span>goal ${fmt(b.goal)}</span>
+        <button class="btn btn-sm bucket-edit" type="button" data-bucket="${b.id}" aria-label="Edit ${esc(b.name)}" title="Edit bucket">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/></svg>
+        </button>
+      </div>
+      <div class="bucket-amount ${b.balance < 0 ? 'neg' : ''}">${fmt(b.balance)}</div>
+      ${hasGoal ? `<div class="bucket-progress ${met ? 'met' : ''}" role="progressbar" aria-label="${esc(b.name)} goal" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+          <div style="width:${pct}%"></div>
+        </div>
+        <div class="bucket-goal-line">
+          <span class="${met ? 'met' : ''}">${met ? 'Goal met ✓' : fmt(left) + ' to go'}</span><span>goal ${fmt(b.goal)}</span>
         </div>`
-      : '<div class="small text-muted mt-1">No goal</div>'}
-      <div class="d-flex gap-2 flex-wrap mt-auto pt-2">
-        <button class="btn btn-outline-success btn-sm bucket-add" type="button" data-bucket="${b.id}">Add</button>
-        <button class="btn btn-outline-primary btn-sm bucket-take" type="button" data-bucket="${b.id}">Take out</button>
-        <button class="btn btn-outline-secondary btn-sm bucket-adjust" type="button" data-bucket="${b.id}">Adjust</button>
-        <button class="btn btn-link btn-sm p-0 ms-auto bucket-edit" type="button" data-bucket="${b.id}">Edit</button>
+      : `<div class="bucket-progress no-goal"><div style="width:0%"></div></div>
+        <div class="bucket-goal-line"><span>No goal yet — add one from Edit.</span></div>`}
+      <div class="bucket-actions">
+        <button class="btn btn-sm btn-bk bucket-add" type="button" data-bucket="${b.id}">+ Add</button>
+        <button class="btn btn-sm btn-bk-outline bucket-take" type="button" data-bucket="${b.id}">Take out</button>
+        <button class="btn btn-sm btn-bk-ghost bucket-adjust" type="button" data-bucket="${b.id}">Adjust</button>
       </div>
     </div>
   </div>`;
@@ -1413,15 +1464,20 @@ async function loadSavings() {
   if (!categories.length) await loadCategories();
   const s = await api('/api/savings');
   savingsData = s;
+  const buckets = s.buckets || [];
   $('savings-title').textContent = s.name;
   $('savings-balance').textContent = fmt(s.balance);
-  $('savings-balance').className = 'fs-3 fw-bold mb-2' + (s.balance < 0 ? ' neg' : '');
+  $('savings-balance').className = 'hero-balance' + (s.balance < 0 ? ' neg' : '');
   $('savings-name').value = s.name;
+  $('savings-split').textContent = 'across ' + buckets.length + (buckets.length === 1 ? ' bucket' : ' buckets');
+  $('savings-mix').innerHTML = savingsMixSegments(buckets);
+  $('savings-legend').innerHTML = savingsLegendHtml(buckets);
+  $('bucket-count').textContent = buckets.length;
   $('savings-ready').textContent = s.category ? fmt(s.available) : '—';
-  $('savings-ready').className = 'badge fs-6 ' + (s.available !== null && s.available < 0 ? 'bg-danger' : 'bg-info');
+  $('savings-ready').className = 'setaside-ready' + (s.available !== null && s.available < 0 ? ' is-neg' : '');
 
-  $('bucket-list').innerHTML = (s.buckets || []).length
-    ? s.buckets.map(savingsBucketHtml).join('')
+  $('bucket-list').innerHTML = buckets.length
+    ? buckets.map((b, i) => savingsBucketHtml(b, i)).join('')
     : '<div class="col-12"><span class="text-muted small">No buckets yet — create one above.</span></div>';
 
   const missing = !s.category || !s.category_known;
@@ -1455,35 +1511,62 @@ async function loadSavings() {
   if (!$('savings-date').value) $('savings-date').value = localDate();
 
   // One newest-first list: account events plus set-asides (which never touch
-  // the account, so their account cell stays a dash).
+  // the account, so their account cell stays a dash). Month dividers make the
+  // list readable without adding another column.
   const rows = [];
   (s.events || []).forEach(e => {
     if (e.kind === 'transfer') {
-      rows.push({ date: e.date, id: e.id, what: 'Moved ' + fmt(e.amount) + ' between buckets', note: e.note || '', account: null, transfer: true, category: e.category_name, category_id: null });
+      rows.push({
+        date: e.date, id: e.id, what: 'Moved ' + fmt(e.amount) + ' between buckets',
+        note: e.note || '', account: null, transfer: true,
+        from_id: e.from_id, from_name: e.from_name, to_id: e.to_id, to_name: e.to_name,
+        category_id: null,
+      });
       return;
     }
     const what = e.kind === 'deposit' ? 'Moved to the account'
       : e.kind === 'withdrawal' ? 'Moved back to checking' : 'Account adjustment';
-    rows.push({ date: e.date, id: e.id, what: what, note: e.note || '', account: e.amount, transfer: false, category: e.category_name, category_id: e.category_id });
+    rows.push({ date: e.date, id: e.id, what: what, note: e.note || '', account: e.amount, transfer: false, category_id: e.category_id });
   });
   (s.set_asides || []).forEach(t => {
-    rows.push({ date: t.date, id: null, what: 'Set aside ' + fmt(t.amount) + ' from ' + t.other, note: '', account: null, transfer: false, category: '', category_id: null });
+    rows.push({ date: t.date, id: null, what: 'Set aside ' + fmt(t.amount) + ' from ' + t.other, note: '', account: null, transfer: false, category_id: null });
   });
   rows.sort((a, b) => b.date.localeCompare(a.date));
+
+  const colorOf = bucketColorMap();
+  const monthName = d => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  let lastMonth = '';
+  const historyHtml = rows.map(r => {
+    let html = '';
+    const month = r.date.slice(0, 7);
+    if (month !== lastMonth) {
+      lastMonth = month;
+      html += `<tr class="history-month"><td colspan="5">${esc(monthName(r.date))}</td></tr>`;
+    }
+    let bucketCell;
+    if (r.transfer) {
+      const fromCls = colorOf.get(String(r.from_id)) || 'bk-c0';
+      const toCls = colorOf.get(String(r.to_id)) || 'bk-c1';
+      bucketCell = `<span class="bk-chip ${fromCls}"><span class="bk-dot"></span>${esc(r.from_name)}</span>` +
+        '<span class="mix-arrow mx-1"> → </span>' +
+        `<span class="bk-chip ${toCls}"><span class="bk-dot"></span>${esc(r.to_name)}</span>`;
+    } else if (r.id !== null) {
+      const cls = colorOf.get(String(r.category_id)) || 'bk-c0';
+      bucketCell = `<select class="form-select form-select-sm bucket-retag ${cls}" data-event="${r.id}" aria-label="Bucket for this move">${bucketChipOptions(r.category_id)}</select>`;
+    } else {
+      bucketCell = '<span class="small text-muted">still in checking</span>';
+    }
+    const rowCls = !r.transfer ? (colorOf.get(String(r.category_id)) || '') : '';
+    html += `<tr class="${rowCls ? 'bk-row ' + rowCls : ''}"><td class="text-nowrap">${r.date}</td><td>${esc(r.what)}</td><td style="min-width:140px">${bucketCell}</td>` +
+      `<td class="text-muted">${esc(r.note)}</td><td class="text-end fw-semibold ${r.account === null ? 'text-muted' : (r.account < 0 ? 'neg' : 'pos')}">${r.account === null ? '—' : fmt(r.account)}</td></tr>`;
+    return html;
+  }).join('');
   $('savings-history-body').innerHTML = rows.length
-    ? rows.map(r => {
-        let bucketCell;
-        if (r.transfer) bucketCell = `<span class="small">${esc(r.category)}</span>`;
-        else if (r.id !== null) {
-          bucketCell = `<select class="form-select form-select-sm bucket-retag" data-event="${r.id}" aria-label="Bucket for this move">${bucketOptions(r.category_id)}</select>`;
-        } else bucketCell = '<span class="text-muted">—</span>';
-        return `<tr><td class="text-nowrap">${r.date}</td><td>${esc(r.what)}</td><td style="min-width:140px">${bucketCell}</td>` +
-          `<td class="text-muted">${esc(r.note)}</td><td class="text-end ${r.account === null ? 'text-muted' : (r.account < 0 ? 'neg' : 'pos')}">${r.account === null ? '—' : fmt(r.account)}</td></tr>`;
-      }).join('')
+    ? historyHtml
     : '<tr><td colspan="5" class="text-muted small">Nothing yet. Set money aside, or move some to the account.</td></tr>';
 
   $('savings-months').innerHTML = (s.months || []).length
-    ? s.months.map(m => `<tr><td>${m.month}</td><td class="text-end">${fmt(m.set_aside)}</td><td class="text-end">${fmt(m.to_account)}</td><td class="text-end">${fmt(m.from_account)}</td><td class="text-end ${m.change < 0 ? 'neg' : ''}">${fmtSigned(m.change)}</td></tr>`).join('')
+    ? s.months.map(m => `<tr><td>${m.month}</td><td class="text-end" data-label="Set aside">${fmt(m.set_aside)}</td><td class="text-end" data-label="To account">${fmt(m.to_account)}</td><td class="text-end" data-label="From account">${fmt(m.from_account)}</td><td class="text-end fw-semibold ${m.change < 0 ? 'neg' : (m.change > 0 ? 'pos' : 'text-muted')}" data-label="Account change">${fmtSigned(m.change)}</td></tr>`).join('')
     : '<tr><td colspan="5" class="text-muted small">No savings activity yet.</td></tr>';
 }
 
@@ -1499,6 +1582,8 @@ function openSavingsModal(mode, bucketId) {
     return;
   }
   savingsMode = mode;
+  const sheet = $('savings-modal').querySelector('.modal-content');
+  if (sheet) sheet.dataset.mode = mode;
   const byId = id => buckets.find(b => String(b.id) === String(id));
   const pick = byId(bucketId) || buckets[0];
   $('savings-modal-title').textContent = {
@@ -1702,6 +1787,12 @@ function bucketGoalPreview() {
 
 function openBucketModal(id) {
   bucketEdit = id ? (savingsData.buckets || []).find(b => b.id === id) || null : null;
+  const sheet = $('bucket-modal').querySelector('.modal-content');
+  if (sheet) {
+    const list = (savingsData && savingsData.buckets) || [];
+    const idx = bucketEdit ? list.findIndex(b => b.id === bucketEdit.id) : list.length;
+    sheet.className = 'modal-content ' + bkClass(idx < 0 ? 0 : idx);
+  }
   $('bucket-modal-title').textContent = bucketEdit ? 'Edit bucket' : 'New bucket';
   $('bucket-modal-name').value = bucketEdit ? bucketEdit.name : '';
   $('bucket-modal-goal').value = bucketEdit && bucketEdit.goal > 0 ? Number(bucketEdit.goal).toFixed(2) : '';
@@ -1820,10 +1911,18 @@ function ccCardImpactHtml(card) {
   return `<div class="border rounded p-2 mb-3">
     <div class="small text-muted mb-1">If this card were paid today, these categories would end up at:</div>
     <div class="d-flex flex-column gap-1">
-      ${rows.map(r => `<div class="d-flex justify-content-between align-items-baseline gap-2 small flex-wrap">
-        <span>${esc(r.category)} <span class="text-muted">(${r.now === null ? 'no envelope' : 'now ' + fmt(r.now) + ' · ' + fmt(-r.unpaid) + ' on this card'})</span></span>
-        <strong class="${r.after !== null && r.after < 0 ? 'neg' : ''}">${r.after === null ? '—' : fmt(r.after)}</strong>
-      </div>`).join('')}
+      ${rows.map(r => {
+        const max = Math.max(r.now || 0, r.unpaid, 1);
+        const afterPct = r.after === null ? 0 : Math.max(0, Math.min(100, (r.after / max) * 100));
+        const owedPct = Math.max(0, Math.min(100, (r.unpaid / max) * 100));
+        return `<div class="impact-row">
+        <div class="impact-label">
+          <span>${esc(r.category)} <span class="text-muted">(${r.now === null ? 'no envelope' : 'now ' + fmt(r.now) + ' · ' + fmt(-r.unpaid) + ' on this card'})</span></span>
+          <strong class="${r.after !== null && r.after < 0 ? 'neg' : ''}">${r.after === null ? '—' : fmt(r.after)}</strong>
+        </div>
+        <div class="impact-bar" title="green = left after paying, red = this card"><div class="impact-after" style="width:${afterPct}%"></div><div class="impact-owed" style="width:${owedPct}%"></div></div>
+      </div>`;
+      }).join('')}
     </div>
   </div>`;
 }
@@ -1843,11 +1942,12 @@ function ccPaymentsHtml(card) {
   </details>`;
 }
 
-function ccCardHtml(c) {
+function ccCardHtml(c, colorIndex) {
   const toPay = c.charges.filter(ch => ch.status !== 'paid');
   const paid = c.charges.filter(ch => ch.status === 'paid');
   const total = r2((c.paid_total || 0) + (c.owed || 0));
   const pct = total > 0 ? Math.round((c.paid_total / total) * 100) : 0;
+  const initial = (String(c.name).match(/[a-z0-9]/i) || ['?'])[0].toUpperCase();
   const owed = c.owed > 0
     ? `<div class="fs-4 fw-bold neg">${fmt(c.owed)}</div><div class="small text-muted">still owed</div>`
     : `<div class="fs-4 fw-bold pos">${fmt(0)}</div><div class="small text-success">All caught up ✓</div>`;
@@ -1857,25 +1957,24 @@ function ccCardHtml(c) {
   const paidRows = paid.length
     ? paid.map(ch => ccChargeRow(c.id, ch)).join('')
     : '<tr><td colspan="6" class="text-muted small">No paid charges yet.</td></tr>';
-  return `<div class="card mb-3" data-card="${c.id}">
+  return `<div class="card cc-card ${bkClass(colorIndex)} mb-3" data-card="${c.id}">
     <div class="card-body">
-      <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-        <div class="input-group input-group-sm" style="max-width:320px">
-          <span class="input-group-text">Card</span>
+      <div class="cc-head mb-2">
+        <span class="bucket-avatar" aria-hidden="true">${esc(initial)}</span>
+        <div class="input-group input-group-sm cc-name-group">
+          <span class="input-group-text d-none d-md-flex">Card</span>
           <input class="form-control cc-name" value="${esc(c.name)}" aria-label="Card name">
           <button class="btn btn-outline-primary cc-rename" type="button" data-card="${c.id}">Save</button>
         </div>
-        <div class="d-flex align-items-center gap-3 flex-wrap">
-          <div class="text-end">${owed}</div>
-          <div class="d-flex gap-2 flex-wrap">
-            <button class="btn btn-success btn-sm cc-pay" type="button" data-card="${c.id}" ${c.owed > 0 ? '' : 'disabled'}>Pay card</button>
-            <button class="btn btn-outline-danger btn-sm cc-del-card" type="button" data-card="${c.id}">Delete card</button>
-          </div>
+        <div class="cc-owed">${owed}</div>
+        <div class="cc-head-actions">
+          <button class="btn btn-success btn-sm cc-pay" type="button" data-card="${c.id}" ${c.owed > 0 ? '' : 'disabled'}>Pay card</button>
+          <button class="btn btn-outline-danger btn-sm cc-del-card" type="button" data-card="${c.id}">Delete card</button>
         </div>
       </div>
       <div class="mb-2">
         <div class="progress" style="height:8px" role="progressbar" aria-label="Charges paid so far" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
-          <div class="progress-bar bg-success" style="width:${pct}%"></div>
+          <div class="progress-bar" style="width:${pct}%;background:var(--bk)"></div>
         </div>
         <div class="d-flex justify-content-between small text-muted mt-1 flex-wrap gap-2">
           <span>${c.paid_total > 0 ? fmt(c.paid_total) + ' paid of ' + fmt(total) : 'Nothing paid yet'}</span>
@@ -1965,16 +2064,26 @@ function ccAllHtml() {
   }
   const totalUnpaid = r2(rows.reduce((s, r) => s + r.unpaid, 0));
   const totalPaid = r2(cards.reduce((s, c) => s + (c.paid_total || 0), 0));
+  const wouldLeft = r2(rows.reduce((t, r) => t + (r.after === null ? 0 : r.after), 0));
   const red = rows.filter(r => r.after !== null && r.after < 0);
   const missing = rows.filter(r => r.now === null);
   return `<div class="card mb-3">
     <div class="card-body">
       <h5 class="mb-1">If every card were paid today</h5>
-      <p class="text-muted small mb-3">The big number is what that checking category would really have left after paying off <strong>all</strong> card charges. Money already paid is not counted again — those categories were debited when each payment went through.</p>
+      <p class="text-muted small mb-3">What each category would really have left after paying off <strong>all</strong> card charges. Green is yours to keep, red is still on a card.</p>
+      <div class="row g-2 mb-3">
+        <div class="col-6 col-md-4"><div class="stat-tile stat-good"><div class="stat-num">${fmt(wouldLeft)}</div><div class="stat-label">left if paid today</div></div></div>
+        <div class="col-6 col-md-4"><div class="stat-tile stat-bad"><div class="stat-num">${fmt(totalUnpaid)}</div><div class="stat-label">still on cards</div></div></div>
+        <div class="col-12 col-md-4"><div class="stat-tile stat-plain"><div class="stat-num">${fmt(totalPaid)}</div><div class="stat-label">already paid</div></div></div>
+      </div>
       ${red.length ? `<div class="alert alert-warning small"><strong>Paying all cards today would put ${red.length === 1 ? 'a category' : red.length + ' categories'} in the red:</strong> ${red.slice(0, 4).map(r => esc(r.category) + ' by ' + fmt(-r.after)).join(', ')}${red.length > 4 ? '…' : ''}. Pay part of a card, or move money first.</div>` : ''}
       ${missing.length ? `<div class="alert alert-info small"><strong>No matching category:</strong> ${missing.map(r => esc(r.category)).join(', ')}. Those charges are untagged (or tagged with a name that no longer exists), so a payment would land in a "Credit Card" category you have not created. Tag them, or add that category.</div>` : ''}
       <div>
-        ${rows.map(r => `<div class="cc-cat-row py-2 border-top">
+        ${rows.map(r => {
+          const max = Math.max(r.now || 0, r.unpaid, 1);
+          const afterPct = r.after === null ? 0 : Math.max(0, Math.min(100, (r.after / max) * 100));
+          const owedPct = Math.max(0, Math.min(100, (r.unpaid / max) * 100));
+          return `<div class="cc-cat-row py-2 border-top">
           <div class="d-flex justify-content-between align-items-baseline gap-2">
             <div class="fw-semibold">${esc(r.category)}</div>
             <div class="fs-5 fw-bold ${r.after !== null && r.after < 0 ? 'neg' : (r.after !== null ? 'pos' : 'text-muted')}">${r.after === null ? '—' : fmt(r.after)}</div>
@@ -1984,7 +2093,9 @@ function ccAllHtml() {
             <span class="neg">on cards ${fmt(-r.unpaid)}</span>
             ${cards.length > 1 ? `<span>${r.byCard.map(esc).join(' · ')}</span>` : ''}
           </div>
-        </div>`).join('')}
+          <div class="impact-bar" title="green = left after paying, red = on cards"><div class="impact-after" style="width:${afterPct}%"></div><div class="impact-owed" style="width:${owedPct}%"></div></div>
+        </div>`;
+        }).join('')}
       </div>
       <div class="d-flex justify-content-between border-top pt-2 mt-1">
         <span class="small text-muted">Total still on the cards</span>
@@ -2003,12 +2114,12 @@ async function loadCreditCards() {
   const ids = cards.map(c => String(c.id));
   if (!ccActive || (ccActive !== 'all' && !ids.includes(ccActive))) ccActive = ids[0] || 'all';
   $('cc-empty').classList.toggle('d-none', cards.length > 0);
-  $('cc-tabs').innerHTML = cards.map(c =>
-    `<button type="button" class="nav-link${ccActive === String(c.id) ? ' active' : ''}" data-cc-tab="${c.id}">${esc(c.name)}</button>`
-  ).join('') + (cards.length ? `<button type="button" class="nav-link${ccActive === 'all' ? ' active' : ''}" data-cc-tab="all">By category</button>` : '');
+  $('cc-tabs').innerHTML = cards.map((c, i) =>
+    `<button type="button" class="nav-link ${bkClass(i)}${ccActive === String(c.id) ? ' active' : ''}" data-cc-tab="${c.id}">${esc(c.name)}</button>`
+  ).join('') + (cards.length ? `<button type="button" class="nav-link bk-c5${ccActive === 'all' ? ' active' : ''}" data-cc-tab="all">By category</button>` : '');
   $('cc-tabs').classList.toggle('d-none', cards.length === 0);
   const card = cards.find(c => String(c.id) === ccActive);
-  $('cc-cards').innerHTML = (ccActive === 'all' || !card) ? ccAllHtml() : ccCardHtml(card);
+  $('cc-cards').innerHTML = (ccActive === 'all' || !card) ? ccAllHtml() : ccCardHtml(card, cards.indexOf(card));
 }
 
 function openCcPay(cardId) {
@@ -3371,7 +3482,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=25', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=26', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };

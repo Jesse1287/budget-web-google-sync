@@ -112,6 +112,426 @@ details > summary { list-style-position: inside; }
 .cc-cat-row:first-child { border-top: 0 !important; }
 
 
+
+/* ============================================================
+   Roux theme — a color per bucket, so money is easy to follow
+   ============================================================ */
+:root {
+  /* eight bucket accents: each has a text color and a tint */
+  --bk-0: #c23d68; --bk-0-soft: #fbe9ef;
+  --bk-1: #b0700f; --bk-1-soft: #fbf0dc;
+  --bk-2: #12855a; --bk-2-soft: #e3f6ed;
+  --bk-3: #0b7c93; --bk-3-soft: #e0f4f8;
+  --bk-4: #4a5ac9; --bk-4-soft: #ebedfd;
+  --bk-5: #7a45c2; --bk-5-soft: #f1eafc;
+  --bk-6: #bf5029; --bk-6-soft: #fcece5;
+  --bk-7: #a63a8b; --bk-7-soft: #f9e9f5;
+  --bk-on: #fff;
+
+  --roux-primary: #5a4ad1;
+  --roux-primary-dark: #4838bd;
+
+  /* Bootstrap: primary buttons, links and badges pick up the violet */
+  --bs-primary: #5a4ad1;
+  --bs-primary-rgb: 90, 74, 209;
+  --bs-link-color: #4f3fc2;
+  --bs-link-hover-color: #3d2fa3;
+}
+[data-bs-theme="dark"] {
+  --bk-0: #ff8fb3; --bk-0-soft: rgba(255,143,179,.16);
+  --bk-1: #f5bf66; --bk-1-soft: rgba(245,191,102,.16);
+  --bk-2: #5fd6a4; --bk-2-soft: rgba(95,214,164,.16);
+  --bk-3: #5fd0e6; --bk-3-soft: rgba(95,208,230,.16);
+  --bk-4: #9aa8ff; --bk-4-soft: rgba(154,168,255,.16);
+  --bk-5: #c0a2ff; --bk-5-soft: rgba(192,162,255,.16);
+  --bk-6: #ff9a75; --bk-6-soft: rgba(255,154,117,.16);
+  --bk-7: #f18fd6; --bk-7-soft: rgba(241,143,214,.16);
+  --bk-on: #14141c;
+
+  --bs-primary: #6f5ae8;
+  --bs-primary-rgb: 111, 90, 232;
+  --bs-link-color: #a99cff;
+  --bs-link-hover-color: #c4baff;
+}
+.bk-c0 { --bk: var(--bk-0); --bk-soft: var(--bk-0-soft); }
+.bk-c1 { --bk: var(--bk-1); --bk-soft: var(--bk-1-soft); }
+.bk-c2 { --bk: var(--bk-2); --bk-soft: var(--bk-2-soft); }
+.bk-c3 { --bk: var(--bk-3); --bk-soft: var(--bk-3-soft); }
+.bk-c4 { --bk: var(--bk-4); --bk-soft: var(--bk-4-soft); }
+.bk-c5 { --bk: var(--bk-5); --bk-soft: var(--bk-5-soft); }
+.bk-c6 { --bk: var(--bk-6); --bk-soft: var(--bk-6-soft); }
+.bk-c7 { --bk: var(--bk-7); --bk-soft: var(--bk-7-soft); }
+
+/* violet primary buttons */
+.btn-primary {
+  --bs-btn-bg: var(--roux-primary);
+  --bs-btn-border-color: var(--roux-primary);
+  --bs-btn-hover-bg: var(--roux-primary-dark);
+  --bs-btn-hover-border-color: var(--roux-primary-dark);
+  --bs-btn-active-bg: #3f30ad;
+  --bs-btn-active-border-color: #3f30ad;
+  --bs-btn-disabled-bg: var(--roux-primary);
+  --bs-btn-disabled-border-color: var(--roux-primary);
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--roux-primary);
+  --bs-btn-border-color: var(--roux-primary);
+  --bs-btn-hover-bg: var(--roux-primary);
+  --bs-btn-hover-border-color: var(--roux-primary);
+  --bs-btn-active-bg: var(--roux-primary-dark);
+  --bs-btn-active-border-color: var(--roux-primary-dark);
+}
+[data-bs-theme="dark"] .btn-primary {
+  --bs-btn-bg: #6f5ae8;
+  --bs-btn-border-color: #6f5ae8;
+  --bs-btn-hover-bg: #5f4bd4;
+  --bs-btn-hover-border-color: #5f4bd4;
+  --bs-btn-active-bg: #5441bf;
+  --bs-btn-active-border-color: #5441bf;
+}
+[data-bs-theme="dark"] .btn-outline-primary {
+  --bs-btn-color: #b3a7ff;
+  --bs-btn-border-color: #7f6df0;
+  --bs-btn-hover-bg: #6f5ae8;
+  --bs-btn-hover-border-color: #6f5ae8;
+  --bs-btn-active-bg: #5f4bd4;
+  --bs-btn-active-border-color: #5f4bd4;
+}
+
+/* page surface and cards */
+body {
+  background: linear-gradient(180deg, #f5f7fc 0%, #eef1f8 55%, #e9eef7 100%) fixed;
+}
+[data-bs-theme="dark"] body {
+  background: #0e1016 linear-gradient(180deg, #0f1118 0%, #12151f 60%, #0f121a 100%) fixed;
+}
+.card {
+  border: 1px solid rgba(28, 32, 50, .07);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(20, 24, 40, .04), 0 12px 30px -18px rgba(20, 24, 40, .28);
+}
+[data-bs-theme="dark"] .card {
+  border-color: rgba(255, 255, 255, .08);
+  box-shadow: 0 12px 30px -18px rgba(0, 0, 0, .8);
+}
+
+/* tabs: a soft frosted bar with a violet underline */
+.nav-tabs {
+  border-bottom: 1px solid var(--bs-border-color);
+  gap: .15rem;
+  background: color-mix(in srgb, var(--bs-body-bg) 90%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.nav-tabs .nav-link {
+  border: 0;
+  border-radius: 10px 10px 0 0;
+  color: var(--bs-secondary-color);
+  font-weight: 500;
+}
+.nav-tabs .nav-link:hover { color: var(--bs-body-color); background: var(--bs-tertiary-bg); }
+.nav-tabs .nav-link.active {
+  color: var(--bs-primary);
+  background: transparent;
+  border-bottom: 3px solid var(--bs-primary);
+  font-weight: 600;
+}
+
+/* ---------- savings hero ---------- */
+.savings-hero {
+  border: 0;
+  color: #fff;
+  background: linear-gradient(120deg, #4737b8 0%, #6a4fd0 48%, #2f7fae 100%);
+  box-shadow: 0 20px 45px -24px rgba(74, 58, 190, .85);
+}
+[data-bs-theme="dark"] .savings-hero {
+  background: linear-gradient(120deg, #2a2458 0%, #3a2f74 48%, #1e4560 100%);
+}
+.savings-hero .card-body { padding: 1.25rem 1.35rem 1.2rem; }
+.hero-eyebrow {
+  font-size: .68rem; letter-spacing: .16em; text-transform: uppercase;
+  color: rgba(255,255,255,.65); font-weight: 700;
+}
+.savings-hero h3 { font-size: 1.3rem; }
+.hero-note { font-size: .8rem; color: rgba(255,255,255,.72); max-width: 52ch; margin-top: .2rem; }
+.hero-balance {
+  font-size: 2.55rem; font-weight: 800; line-height: 1.05; letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+.hero-balance.neg { color: #ffd1d8; }
+.hero-sub { font-size: .78rem; color: rgba(255,255,255,.72); margin-top: .35rem; }
+.mix-bar {
+  display: flex; gap: 3px; height: 12px; border-radius: 999px;
+  overflow: hidden; background: rgba(255,255,255,.22);
+}
+.mix-seg { border-radius: 999px; min-width: 5px; background: var(--bk); }
+.mix-seg.empty { flex: 1; background: rgba(255,255,255,.18); }
+.mix-legend {
+  display: flex; flex-wrap: wrap; gap: .3rem .95rem;
+  font-size: .78rem; color: rgba(255,255,255,.82);
+}
+.mix-key { display: inline-flex; align-items: center; gap: .38rem; }
+.mix-key b { color: #fff; font-weight: 600; }
+.mix-key.is-neg { color: #ffd1d8; }
+.mix-pct { color: rgba(255,255,255,.55); }
+.bk-dot {
+  width: .62rem; height: .62rem; border-radius: 50%;
+  background: var(--bk); display: inline-block; flex: 0 0 auto;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.16);
+}
+.btn-hero {
+  --bs-btn-color: #2b2350;
+  --bs-btn-bg: #fff;
+  --bs-btn-border-color: #fff;
+  --bs-btn-hover-color: #2b2350;
+  --bs-btn-hover-bg: #f0edff;
+  --bs-btn-hover-border-color: #f0edff;
+  --bs-btn-active-color: #2b2350;
+  --bs-btn-active-bg: #e6e1ff;
+  --bs-btn-active-border-color: #e6e1ff;
+  font-weight: 600; border-radius: 999px;
+}
+.btn-hero-ghost {
+  color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.4);
+  border-radius: 999px; font-weight: 500;
+}
+.btn-hero-ghost:hover, .btn-hero-ghost:focus { color: #fff; background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.65); }
+.hero-rename { position: relative; margin-left: auto; }
+.hero-rename summary { display: inline-flex; align-items: center; list-style: none; }
+.hero-rename-panel {
+  position: absolute; top: calc(100% + .45rem); right: 0; z-index: 5;
+  width: min(320px, 78vw); padding: .4rem;
+  background: var(--bs-body-bg); border-radius: .65rem;
+  box-shadow: 0 12px 30px -12px rgba(10, 12, 30, .45);
+}
+.hero-rename summary::-webkit-details-marker { display: none; }
+.hero-rename[open] summary { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.7); }
+.hero-status { color: rgba(255,255,255,.8); }
+.hero-status.is-ok { color: #b9f5d8; }
+.hero-status.is-warn { color: #ffe3a3; }
+.hero-status.is-bad { color: #ffc2cb; }
+
+/* ---------- bucket cards ---------- */
+.bucket-card {
+  position: relative; overflow: hidden;
+  padding: .9rem 1rem .85rem 1.15rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 16px;
+  background: var(--bs-body-bg);
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.bucket-card::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--bk);
+}
+.bucket-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px -16px color-mix(in srgb, var(--bk) 70%, transparent);
+}
+.bucket-avatar {
+  width: 2.15rem; height: 2.15rem; border-radius: .7rem; flex: 0 0 auto;
+  display: grid; place-items: center;
+  background: var(--bk-soft); color: var(--bk);
+  font-weight: 800; font-size: .95rem;
+}
+.bucket-amount {
+  font-size: 1.7rem; font-weight: 800; letter-spacing: -.01em;
+  color: var(--bk); margin-top: .55rem; font-variant-numeric: tabular-nums;
+}
+.bucket-amount.neg { color: var(--bs-danger); }
+.bucket-progress {
+  height: 9px; border-radius: 999px; background: var(--bk-soft);
+  overflow: hidden; margin-top: .55rem;
+}
+.bucket-progress > div { height: 100%; border-radius: 999px; background: var(--bk); transition: width .4s ease; }
+.bucket-progress.met > div { background: #199a68; }
+.bucket-progress.no-goal { background: var(--bs-secondary-bg); }
+.bucket-goal-line {
+  display: flex; justify-content: space-between; gap: .5rem;
+  font-size: .77rem; margin-top: .35rem; color: var(--bs-secondary-color);
+}
+.bucket-goal-line .met { color: #199a68; font-weight: 600; }
+.bucket-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .8rem; }
+.btn-bk {
+  --bs-btn-color: var(--bk-on);
+  --bs-btn-bg: var(--bk);
+  --bs-btn-border-color: var(--bk);
+  --bs-btn-hover-color: var(--bk-on);
+  --bs-btn-hover-bg: var(--bk);
+  --bs-btn-hover-border-color: var(--bk);
+  --bs-btn-active-color: var(--bk-on);
+  --bs-btn-active-bg: var(--bk);
+  --bs-btn-active-border-color: var(--bk);
+  font-weight: 600;
+}
+.btn-bk:hover, .btn-bk:active { filter: brightness(.93); }
+.btn-bk-outline {
+  --bs-btn-color: var(--bk);
+  --bs-btn-border-color: var(--bk);
+  --bs-btn-hover-color: var(--bk-on);
+  --bs-btn-hover-bg: var(--bk);
+  --bs-btn-hover-border-color: var(--bk);
+  --bs-btn-active-color: var(--bk-on);
+  --bs-btn-active-bg: var(--bk);
+  --bs-btn-active-border-color: var(--bk);
+}
+.btn-bk-ghost {
+  --bs-btn-color: var(--bk);
+  --bs-btn-hover-color: var(--bk);
+  --bs-btn-hover-bg: var(--bk-soft);
+  --bs-btn-active-color: var(--bk);
+  --bs-btn-active-bg: var(--bk-soft);
+  border: 0;
+}
+.bucket-edit { border: 0; color: var(--bs-secondary-color); padding: .18rem .4rem; }
+.bucket-edit:hover { color: var(--bk); background: var(--bk-soft); }
+.bucket-count { background: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); font-weight: 600; }
+
+/* ---------- "still in checking" card ---------- */
+.setaside-card {
+  background: linear-gradient(135deg, #fffaf0 0%, #fffdf8 70%);
+  border: 1px solid #f1d9a7;
+}
+[data-bs-theme="dark"] .setaside-card {
+  background: linear-gradient(135deg, #241d0f 0%, #1a1710 70%);
+  border-color: #4a3a1c;
+}
+.setaside-card summary { list-style: none; }
+.setaside-card summary::-webkit-details-marker { display: none; }
+.setaside-sub { font-size: .78rem; color: #8a6a2a; }
+[data-bs-theme="dark"] .setaside-sub { color: #c8a86a; }
+.setaside-ready {
+  font-size: 1.5rem; font-weight: 800; color: #ab7210;
+  font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+[data-bs-theme="dark"] .setaside-ready { color: #f5bf66; }
+.setaside-ready.is-neg { color: var(--bs-danger); }
+
+/* ---------- savings history ---------- */
+.savings-table thead th {
+  font-size: .7rem; text-transform: uppercase; letter-spacing: .07em;
+  color: var(--bs-secondary-color); border-bottom-color: var(--bs-border-color);
+}
+.history-month td {
+  padding-top: 1rem !important; padding-bottom: .35rem !important;
+  font-size: .7rem; text-transform: uppercase; letter-spacing: .09em;
+  font-weight: 700; color: var(--bs-secondary-color);
+  border-bottom: 1px solid var(--bs-border-color);
+}
+.bk-chip {
+  display: inline-flex; align-items: center; gap: .35rem;
+  max-width: 100%;
+  border-radius: 999px; padding: .16rem .55rem;
+  background: var(--bk-soft); color: var(--bk);
+  font-size: .78rem; font-weight: 600; border: 1px solid transparent;
+}
+select.bucket-retag {
+  width: auto; max-width: 100%;
+  padding: .16rem 1.6rem .16rem .55rem;
+  font-size: .78rem; font-weight: 600;
+  color: var(--bk); background-color: var(--bk-soft);
+  border: 1px solid transparent; border-radius: 999px;
+  background-position: right .5rem center; background-size: 10px 8px;
+}
+select.bucket-retag:focus {
+  border-color: var(--bk);
+  box-shadow: 0 0 0 .2rem var(--bk-soft);
+}
+.bk-row > td:first-child { border-left: 3px solid var(--bk); }
+.bk-row td { border-bottom-color: var(--bs-border-color); }
+.mix-arrow {
+  display: inline-block; width: 1.3rem; height: 1.3rem; line-height: 1.3rem;
+  text-align: center; border-radius: 50%;
+  background: var(--bs-tertiary-bg); color: var(--bs-secondary-color);
+  font-weight: 800; font-size: .85rem; vertical-align: middle;
+}
+
+/* ---------- credit cards ---------- */
+.cc-card { border-top: 4px solid var(--bk); }
+.cc-card .progress-bar { background: var(--bk) !important; }
+.cc-head {
+  display: grid; align-items: center; gap: .55rem .75rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "avatar name" "owed actions";
+}
+.cc-head > .bucket-avatar { grid-area: avatar; }
+.cc-name-group { grid-area: name; width: auto; max-width: 340px; }
+.cc-owed { grid-area: owed; }
+.cc-head-actions { grid-area: actions; display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+@media (min-width: 768px) {
+  .cc-head {
+    grid-template-columns: auto minmax(0, 300px) 1fr auto;
+    grid-template-areas: "avatar name owed actions";
+  }
+  .cc-owed { text-align: right; justify-self: end; }
+}
+.cc-pills .nav-link {
+  border: 1px solid var(--bs-border-color);
+  border-radius: 999px; background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+.cc-pills .nav-link.bk-c0, .cc-pills .nav-link.bk-c1, .cc-pills .nav-link.bk-c2,
+.cc-pills .nav-link.bk-c3, .cc-pills .nav-link.bk-c4, .cc-pills .nav-link.bk-c5,
+.cc-pills .nav-link.bk-c6, .cc-pills .nav-link.bk-c7 {
+  color: var(--bk); border-color: var(--bk);
+}
+.cc-pills .nav-link.active {
+  background: var(--bk); border-color: var(--bk);
+  color: var(--bk-on); font-weight: 600;
+}
+.impact-row { margin-top: .4rem; }
+.impact-label { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-size: .83rem; }
+.impact-bar {
+  display: flex; height: 7px; border-radius: 999px; overflow: hidden;
+  background: var(--bs-secondary-bg); margin-top: .25rem;
+}
+.impact-after { background: #199a68; height: 100%; }
+.impact-owed { background: #e35d6a; height: 100%; }
+.stat-tile { border-radius: 12px; padding: .6rem .8rem; height: 100%; }
+.stat-tile .stat-num { font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.stat-tile .stat-label { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; opacity: .8; }
+.stat-good { background: rgba(25,154,104,.12); color: #12855a; }
+.stat-bad { background: rgba(227,93,106,.12); color: #c0394a; }
+.stat-plain { background: var(--bs-tertiary-bg); color: var(--bs-body-color); }
+[data-bs-theme="dark"] .stat-good { background: rgba(95,214,164,.14); color: #5fd6a4; }
+[data-bs-theme="dark"] .stat-bad { background: rgba(255,154,117,.14); color: #ff9a75; }
+.modal-content.bk-c0, .modal-content.bk-c1, .modal-content.bk-c2, .modal-content.bk-c3,
+.modal-content.bk-c4, .modal-content.bk-c5, .modal-content.bk-c6, .modal-content.bk-c7 {
+  border-top: 4px solid var(--bk);
+}
+#savings-modal .modal-content[data-mode="deposit"] { border-top: 4px solid #199a68; }
+#savings-modal .modal-content[data-mode="withdraw"] { border-top: 4px solid var(--bs-primary); }
+#savings-modal .modal-content[data-mode="adjust"] { border-top: 4px solid #d99a1e; }
+#savings-modal .modal-content[data-mode="transfer"] { border-top: 4px solid #7a45c2; }
+
+.min-w-0 { min-width: 0; }
+
+@media (max-width: 767.98px) {
+  /* by-month rows become small labelled cards */
+  .months-table, .months-table tbody { display: block; }
+  .months-table thead { display: none; }
+  .months-table tr {
+    display: flex; flex-wrap: wrap; gap: .1rem .75rem;
+    padding: .55rem .7rem; margin-bottom: .45rem;
+    border: 1px solid var(--bs-border-color); border-radius: .65rem;
+  }
+  .months-table td { display: block; border: 0 !important; padding: 0 !important; }
+  .months-table td:first-child { flex: 1 1 100%; font-weight: 600; }
+  .months-table td:not(:first-child) { flex: 1 1 40%; font-size: .82rem; text-align: left !important; }
+  .hero-rename { margin-left: 0 !important; }
+  .months-table td[data-label]::before {
+    content: attr(data-label); display: block;
+    font-size: .66rem; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--bs-secondary-color);
+  }
+  .savings-hero .card-body { padding: 1.1rem 1.1rem 1rem; }
+  .hero-balance { font-size: 2.2rem; }
+  .savings-table tr.bk-row { border-left: 3px solid var(--bk); }
+  .savings-table tr.bk-row > td:first-child { border-left: 0; }
+  .savings-table tr.history-month {
+    border: 0; background: transparent; padding: .85rem .1rem .15rem; margin: 0;
+  }
+  .savings-table tr.history-month td { padding: 0 !important; border: 0 !important; }
+}
 </style>
 </head>
 <body>
@@ -367,82 +787,44 @@ details > summary { list-style-position: inside; }
     </div>
   </div>
 
-  <div id="tab-savings" class="d-none">
-    <div class="row g-3 mb-3">
-      <div class="col-12 col-lg-5">
-        <div class="card h-100">
-          <div class="card-body">
-            <h5 class="mb-1" id="savings-title">Savings account</h5>
-            <p class="text-muted small mb-2">The money in your bank savings account. It is <strong>outside</strong> the checking budget, so moving money here lowers the Balance badge — that money has left checking.</p>
-            <div class="fs-3 fw-bold mb-2" id="savings-balance">$0.00</div>
-            <div class="input-group input-group-sm mb-3" style="max-width:300px">
-              <span class="input-group-text">Name</span>
+    <div id="tab-savings" class="d-none">
+    <div class="card savings-hero mb-3">
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+          <div>
+            <div class="hero-eyebrow">At the bank</div>
+            <h3 class="mb-1" id="savings-title">Savings account</h3>
+            <div class="hero-note">Money at the bank, outside the checking budget. Moving money here lowers the Balance badge — it has left checking.</div>
+          </div>
+          <div class="text-end ms-auto">
+            <div class="hero-balance" id="savings-balance">$0.00</div>
+            <div class="hero-sub" id="savings-split">across 0 buckets</div>
+          </div>
+        </div>
+        <div class="mix-bar mt-3" id="savings-mix" aria-hidden="true"></div>
+        <div class="mix-legend mt-2" id="savings-legend"></div>
+        <div class="d-flex align-items-center gap-2 flex-wrap mt-3">
+          <button id="savings-deposit-btn" class="btn btn-hero btn-sm" type="button">+ Add money</button>
+          <button id="savings-withdraw-btn" class="btn btn-hero-ghost btn-sm" type="button">Take out</button>
+          <button id="savings-adjust-btn" class="btn btn-hero-ghost btn-sm" type="button">Adjust</button>
+          <details class="hero-rename ms-auto">
+            <summary class="btn btn-hero-ghost btn-sm">Rename account</summary>
+            <div class="hero-rename-panel input-group input-group-sm">
               <input id="savings-name" class="form-control" placeholder="Account name">
-              <button id="savings-name-save" class="btn btn-outline-primary" type="button">Save</button>
+              <button id="savings-name-save" class="btn btn-light" type="button">Save</button>
             </div>
-            <div class="d-flex gap-2 flex-wrap">
-              <button id="savings-deposit-btn" class="btn btn-success btn-sm" type="button">Add money to a bucket</button>
-              <button id="savings-withdraw-btn" class="btn btn-outline-primary btn-sm" type="button">Withdraw to checking</button>
-              <button id="savings-adjust-btn" class="btn btn-outline-secondary btn-sm" type="button">Adjust a bucket</button>
-            </div>
-            <span id="savings-status" class="small d-block mt-2"></span>
-          </div>
+          </details>
         </div>
-      </div>
-      <div class="col-12 col-lg-7">
-        <div class="card">
-          <div class="card-body">
-            <details id="savings-setaside-block">
-              <summary>
-                <span class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                  <span class="h5 mb-0">Save it up first</span>
-                  <span class="badge bg-info fs-6" id="savings-ready">—</span>
-                </span>
-              </summary>
-              <p class="text-muted small mt-2 mb-2">Money still in checking that you have set aside to go to the account. Move it into this category with <strong>Set aside</strong>, or from the Categories tab.</p>
-              <div id="savings-cat-missing" class="alert alert-warning small d-none mb-2">
-                <div id="savings-cat-missing-msg"></div>
-                <div class="d-flex gap-2 flex-wrap align-items-center mt-2">
-                  <button class="btn btn-primary btn-sm" id="savings-create-cat" type="button">Create "Savings" category</button>
-                  <select id="savings-pick-cat" class="form-select form-select-sm" style="max-width:230px"></select>
-                </div>
-              </div>
-              <form id="savings-setaside-form" class="row g-2 align-items-end">
-                <div class="col-12 col-sm-6 col-lg-5">
-                  <label class="form-label small mb-0">Take it out of</label>
-                  <select class="form-select form-select-sm" id="savings-from"></select>
-                </div>
-                <div class="col-6 col-sm-3 col-lg-2">
-                  <label class="form-label small mb-0">Amount</label>
-                  <input type="number" step="0.01" min="0.01" class="form-control form-control-sm" id="savings-amount" placeholder="0.00" required>
-                </div>
-                <div class="col-6 col-sm-3 col-lg-2">
-                  <label class="form-label small mb-0">Date</label>
-                  <input type="date" class="form-control form-control-sm" id="savings-date" required>
-                </div>
-                <div class="col-12 col-sm-12 col-lg-3 d-grid">
-                  <button class="btn btn-outline-success btn-sm" type="submit" id="savings-setaside-btn">Set aside</button>
-                </div>
-                <div class="col-12">
-                  <input type="text" class="form-control form-control-sm" id="savings-note" placeholder="Note (optional)">
-                </div>
-                <div class="col-12"><span id="savings-setaside-status" class="small"></span></div>
-              </form>
-              <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
-                <span class="small text-muted" id="savings-move-hint"></span>
-                <button class="btn btn-link btn-sm p-0 d-none" id="savings-move-all" type="button">Move the ready amount to the account</button>
-              </div>
-            </details>
-          </div>
-        </div>
+        <span id="savings-status" class="small hero-status d-block mt-2"></span>
       </div>
     </div>
+
     <div class="card mb-3">
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
           <div>
-            <h5 class="mb-1">Buckets</h5>
-            <p class="text-muted small mb-0">Earmarks inside the account — the total is still the account balance. A goal is optional; the bar fills as the bucket does.</p>
+            <h5 class="mb-1 d-flex align-items-center gap-2">Buckets <span class="badge rounded-pill bucket-count" id="bucket-count">0</span></h5>
+            <p class="text-muted small mb-0">Earmarks inside the account — their colors follow the money through the account bar and the history below.</p>
           </div>
           <div class="d-flex gap-2 flex-wrap">
             <button id="bucket-transfer" class="btn btn-outline-primary btn-sm" type="button">Move between buckets</button>
@@ -453,19 +835,69 @@ details > summary { list-style-position: inside; }
         <span id="bucket-status" class="small d-block mt-2"></span>
       </div>
     </div>
+
+    <div class="card setaside-card mb-3">
+      <div class="card-body">
+        <details id="savings-setaside-block">
+          <summary>
+            <span class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <span>
+                <span class="h5 mb-0 d-block">Save it up first</span>
+                <span class="setaside-sub">Money still in checking, waiting to move to a bucket.</span>
+              </span>
+              <span class="setaside-ready" id="savings-ready">—</span>
+            </span>
+          </summary>
+          <p class="text-muted small mt-2 mb-2">Money still in checking that you have set aside to go to the account. Move it into this category with <strong>Set aside</strong>, or from the Categories tab.</p>
+          <div id="savings-cat-missing" class="alert alert-warning small d-none mb-2">
+            <div id="savings-cat-missing-msg"></div>
+            <div class="d-flex gap-2 flex-wrap align-items-center mt-2">
+              <button class="btn btn-primary btn-sm" id="savings-create-cat" type="button">Create "Savings" category</button>
+              <select id="savings-pick-cat" class="form-select form-select-sm" style="max-width:230px"></select>
+            </div>
+          </div>
+          <form id="savings-setaside-form" class="row g-2 align-items-end">
+            <div class="col-12 col-sm-6 col-lg-5">
+              <label class="form-label small mb-0">Take it out of</label>
+              <select class="form-select form-select-sm" id="savings-from"></select>
+            </div>
+            <div class="col-6 col-sm-3 col-lg-2">
+              <label class="form-label small mb-0">Amount</label>
+              <input type="number" step="0.01" min="0.01" class="form-control form-control-sm" id="savings-amount" placeholder="0.00" required>
+            </div>
+            <div class="col-6 col-sm-3 col-lg-2">
+              <label class="form-label small mb-0">Date</label>
+              <input type="date" class="form-control form-control-sm" id="savings-date" required>
+            </div>
+            <div class="col-12 col-sm-12 col-lg-3 d-grid">
+              <button class="btn btn-outline-success btn-sm" type="submit" id="savings-setaside-btn">Set aside</button>
+            </div>
+            <div class="col-12">
+              <input type="text" class="form-control form-control-sm" id="savings-note" placeholder="Note (optional)">
+            </div>
+            <div class="col-12"><span id="savings-setaside-status" class="small"></span></div>
+          </form>
+          <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
+            <span class="small text-muted" id="savings-move-hint"></span>
+            <button class="btn btn-link btn-sm p-0 d-none" id="savings-move-all" type="button">Move the ready amount to the account</button>
+          </div>
+        </details>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-body">
-        <h6 class="mb-1">Savings history</h6>
-        <p class="text-muted small mb-2">Every move into or out of the account, and every set-aside, newest first. The account column is the bank balance moving; set-asides stay in checking and only change which category holds the money. Pick a bucket in a row to re-tag an older move.</p>
+        <h5 class="mb-1">History</h5>
+        <p class="text-muted small mb-2">Every move into or out of the account, and every set-aside, newest first. The bucket chip matches the bucket's color — pick a different one to re-tag an older move.</p>
         <div class="table-responsive mb-3">
           <table class="table table-sm mb-0 savings-table">
             <thead><tr><th>Date</th><th>What</th><th>Bucket</th><th>Note</th><th class="text-end">Account</th></tr></thead>
             <tbody id="savings-history-body"></tbody>
           </table>
         </div>
-        <h6 class="mb-1">By month</h6>
+        <h6 class="mb-1 mt-3">By month</h6>
         <div class="table-responsive">
-          <table class="table table-sm mb-0" style="max-width:640px">
+          <table class="table table-sm mb-0 months-table" style="max-width:640px">
             <thead><tr><th>Month</th><th class="text-end">Set aside</th><th class="text-end">To account</th><th class="text-end">From account</th><th class="text-end">Account change</th></tr></thead>
             <tbody id="savings-months"></tbody>
           </table>
@@ -474,11 +906,15 @@ details > summary { list-style-position: inside; }
     </div>
   </div>
 
-  <div id="tab-credit-cards" class="d-none">
+<div id="tab-credit-cards" class="d-none">
     <div class="card mb-3">
       <div class="card-body pb-2">
         <h5 class="mb-1">Credit cards</h5>
-        <p class="text-muted small mb-2">Put card purchases here as they happen. Nothing touches your budget until you press <strong>Pay card</strong>; then the payment comes out of the categories you tagged, and the card's tab shows what each category would really have left. Tag a charge with the category it belongs to (Food, Gas…); leave it untagged and it goes to a <strong>Credit Card</strong> category. A purchase that belongs to more than one category can be split.</p>
+        <p class="text-muted small mb-2">Card purchases wait here until you press <strong>Pay card</strong> — the checking budget is not touched before that.</p>
+        <details class="small text-muted mb-2">
+          <summary>How categories, splits and payments work</summary>
+          <p class="mt-2 mb-0">Tag a charge with the category it belongs to (Food, Gas…); leave it untagged and it goes to a <strong>Credit Card</strong> category. A purchase that belongs to more than one category can be split. Paying takes the money out of the tagged categories, and each card's tab shows what those categories would really have left.</p>
+        </details>
         <div class="d-flex gap-2 flex-wrap align-items-end">
           <div class="input-group input-group-sm" style="max-width:340px">
             <input id="cc-new-name" class="form-control" placeholder="New card name, e.g. VISA">
@@ -602,7 +1038,7 @@ details > summary { list-style-position: inside; }
               <button id="data-new" class="btn btn-outline-danger btn-sm">Start fresh</button>
             </div>
             <p class="small text-muted mt-2 mb-0">Import is for a <code>budget.db</code> from another copy of this app — an older version, or a different Google account. The file is checked first, the budget you have now is copied to Google Drive, and only then is it replaced.</p>
-            <p class="small text-muted mt-1 mb-0">App version 25</p>
+            <p class="small text-muted mt-1 mb-0">App version 26</p>
           </div>
         </div>
       </div>
@@ -969,8 +1405,8 @@ details > summary { list-style-position: inside; }
 <script>window.SQLJS_BASE = "https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/";</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
-<script src="backend.js?v=25"></script>
-<script src="drive.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="backend.js?v=26"></script>
+<script src="drive.js?v=26"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

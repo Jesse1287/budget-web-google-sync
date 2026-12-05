@@ -1,4 +1,4 @@
-const CACHE = 'roux-budget-web-v25';
+const CACHE = 'roux-budget-web-v26';
 const PRECACHE = [
   './',
   './manifest.json',
