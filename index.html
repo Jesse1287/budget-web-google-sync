@@ -451,11 +451,16 @@ select.bucket-retag:focus {
 .cc-head {
   display: grid; align-items: center; gap: .55rem .75rem;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas: "avatar name" "owed actions";
+  grid-template-areas: "avatar name" "owed owed" "actions actions";
 }
 .cc-head > .bucket-avatar { grid-area: avatar; }
-.cc-name-group { grid-area: name; width: auto; max-width: 340px; }
+.cc-name-group { grid-area: name; width: auto; max-width: 380px; }
+.cc-name-group .input-group-text { background: var(--bs-tertiary-bg); }
 .cc-owed { grid-area: owed; }
+.cc-limit-bar { height: 6px; }
+.cc-card .cc-limit-bar .progress-bar { background: var(--bk) !important; }
+.cc-card .cc-limit-bar.is-warn .progress-bar { background: var(--bs-warning) !important; }
+.cc-card .cc-limit-bar.is-danger .progress-bar { background: var(--bs-danger) !important; }
 .cc-head-actions { grid-area: actions; display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
 @media (min-width: 768px) {
   .cc-head {
@@ -1200,7 +1205,7 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
               <button id="data-new" class="btn btn-outline-danger btn-sm">Start fresh</button>
             </div>
             <p class="small text-muted mt-2 mb-0">Import is for a <code>budget.db</code> from another copy of this app — an older version, or a different Google account. The file is checked first, the budget you have now is copied to Google Drive, and only then is it replaced.</p>
-            <p class="small text-muted mt-1 mb-0">App version 28</p>
+            <p class="small text-muted mt-1 mb-0">App version 29</p>
           </div>
         </div>
       </div>
@@ -1607,8 +1612,8 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
 <script>window.SQLJS_BASE = "https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/";</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
-<script src="backend.js?v=28"></script>
-<script src="drive.js?v=28"></script>
-<script src="app.js?v=28"></script>
+<script src="backend.js?v=29"></script>
+<script src="drive.js?v=29"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

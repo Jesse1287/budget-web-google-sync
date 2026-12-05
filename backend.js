@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS savings_events (
 CREATE TABLE IF NOT EXISTS credit_cards (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
+    credit_limit REAL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS credit_card_charges (
@@ -228,6 +229,14 @@ const Backend = {
         if (!cols.has('transfer_group')) this.DB.run('ALTER TABLE savings_events ADD COLUMN transfer_group TEXT');
     },
 
+    // Optional card limit, added after credit cards shipped. Older files gain
+    // the column here; older apps simply ignore it, so a mixed-version release
+    // can still share one budget.db.
+    _ensureCreditCardColumns() {
+        const cols = new Set(qAllRaw(this.DB, 'PRAGMA table_info(credit_cards)').map(c => c.name));
+        if (!cols.has('credit_limit')) this.DB.run('ALTER TABLE credit_cards ADD COLUMN credit_limit REAL');
+    },
+
     // Every savings row belongs to a bucket. A file from before buckets (or an
     // adjust written by an older device) has NULL, which lands in the first
     // bucket — normally "General", the one this creates on a fresh file.
@@ -249,6 +258,7 @@ const Backend = {
         // devices must be able to share one budget.db during a release.
         this._runSchema();
         this._ensureSavingsColumns();
+        this._ensureCreditCardColumns();
         this._ensureSavingsBuckets();
         this._ensureConfig();
         // one-time repair: split parts under an income parent must be 'allocation',
@@ -939,10 +949,14 @@ const Backend = {
         return this.qAll('SELECT * FROM credit_cards ORDER BY id').map(c => {
             const st = this._ccState(c.id);
             const last = this.q1('SELECT MAX(date) AS d FROM cc_payments WHERE card_id=?', [c.id]);
+            const owed = round2(st.owedC / 100);
+            const limit = (c.credit_limit === null || c.credit_limit === undefined) ? null : round2(c.credit_limit);
             return {
                 id: c.id,
                 name: c.name,
-                owed: round2(st.owedC / 100),
+                credit_limit: limit,
+                owed: owed,
+                available: limit === null ? null : round2(limit - owed),
                 paid_total: round2(st.paidC / 100),
                 last_payment_date: last && last.d ? last.d : null,
                 by_category: this._ccByCategory(st),
@@ -979,26 +993,41 @@ const Backend = {
         return { amount: round2(g.appliedC / 100), owed: round2(st.owedC / 100), groups: g.groups, remaining: round2((st.owedC - g.appliedC) / 100) };
     },
 
+    // Optional limit. undefined means "leave it alone", null/empty/0 means
+    // "no limit", anything else must be a positive number.
+    _ccLimit(raw) {
+        if (raw === undefined) return undefined;
+        if (raw === null || raw === '') return null;
+        const n = round2(parseFloat(raw));
+        if (!Number.isFinite(n) || n < 0) throw new Error('the limit must be zero or more');
+        return n > 0 ? n : null;
+    },
+
     _ccCreateCard(d) {
         const name = String(d.name || '').trim() || 'Credit card';
-        this.run('INSERT INTO credit_cards (name) VALUES (?)', [name]);
-        return { id: this.lastInsertId(), name: name };
+        const limit = this._ccLimit(d.credit_limit);
+        this.run('INSERT INTO credit_cards (name, credit_limit) VALUES (?,?)', [name, limit === undefined ? null : limit]);
+        return { id: this.lastInsertId(), name: name, credit_limit: limit === undefined ? null : limit };
     },
 
     _ccRenameCard(cardId, d) {
         const card = this._ccCard(cardId);
         const name = String(d.name !== undefined ? d.name : card.name).trim();
         if (!name) throw new Error('the card needs a name');
-        this.run('UPDATE credit_cards SET name=? WHERE id=?', [name, cardId]);
-        return { id: cardId, name: name };
+        const limit = d.credit_limit === undefined ? card.credit_limit : this._ccLimit(d.credit_limit);
+        this.run('UPDATE credit_cards SET name=?, credit_limit=? WHERE id=?', [name, limit === undefined ? null : limit, cardId]);
+        return { id: cardId, name: name, credit_limit: limit === undefined ? null : limit };
     },
 
+    // Deleting a card removes its charges and payment history with it (the FK
+    // cascades), but never changes the checking budget: card charges only
+    // touched checking when a payment was made, and those payment transactions
+    // stay in the ledger. The UI confirms first when money is still owed.
     _ccDeleteCard(cardId) {
-        this._ccCard(cardId);
+        const card = this._ccCard(cardId);
         const st = this._ccState(cardId);
-        if (st.owedC > 0) throw new Error('pay the card off before deleting it — $' + (st.owedC / 100).toFixed(2) + ' is still owed');
         this.run('DELETE FROM credit_cards WHERE id=?', [cardId]);
-        return { status: 'ok' };
+        return { status: 'ok', name: card.name, removed_owed: round2(st.owedC / 100) };
     },
 
     // Validate a charge's split: positive amounts, a category each, and parts
