@@ -2002,7 +2002,7 @@ function ccCardImpactHtml(card) {
         const owedPct = Math.max(0, Math.min(100, (r.unpaid / max) * 100));
         return `<div class="impact-row">
         <div class="impact-label">
-          <span>${esc(r.category)} <span class="text-muted">(${r.now === null ? 'no envelope' : 'now ' + fmt(r.now) + ' · ' + fmt(-r.unpaid) + ' on this card'})</span></span>
+          <span><span class="fw-semibold">${esc(r.category)}</span> <span class="cc-math" title="Envelope balance − still unpaid on this card">${r.now === null ? '(no envelope)' : '(' + fmt(r.now) + ' − ' + fmt(r.unpaid) + ')'}</span></span>
           <strong class="${r.after !== null && r.after < 0 ? 'neg' : ''}">${r.after === null ? '—' : fmt(r.after)}</strong>
         </div>
         <div class="impact-bar" title="green = left after paying, red = this card"><div class="impact-after" style="width:${afterPct}%"></div><div class="impact-owed" style="width:${owedPct}%"></div></div>
@@ -2216,9 +2216,9 @@ function ccAllHtml() {
             <div class="fw-semibold">${esc(r.category)}</div>
             <div class="fs-5 fw-bold ${r.after !== null && r.after < 0 ? 'neg' : (r.after !== null ? 'pos' : 'text-muted')}">${r.after === null ? '—' : fmt(r.after)}</div>
           </div>
-          <div class="small text-muted d-flex gap-3 flex-wrap">
-            <span>envelope ${r.now === null ? '—' : fmt(r.now)}</span>
-            <span class="neg">on cards ${fmt(-r.unpaid)}</span>
+          <div class="cc-cat-math text-muted d-flex">
+            <span title="Envelope balance">env ${r.now === null ? '—' : fmt(r.now)}</span>
+            <span class="neg" title="Still unpaid on all cards">cards ${fmt(-r.unpaid)}</span>
             ${cards.length > 1 ? `<span>${r.byCard.map(esc).join(' · ')}</span>` : ''}
           </div>
           <div class="impact-bar" title="green = left after paying, red = on cards"><div class="impact-after" style="width:${afterPct}%"></div><div class="impact-owed" style="width:${owedPct}%"></div></div>
@@ -3649,7 +3649,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=29', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=30', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };
