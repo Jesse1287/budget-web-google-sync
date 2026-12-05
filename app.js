@@ -2033,9 +2033,17 @@ function ccCardHtml(c, colorIndex) {
   const total = r2((c.paid_total || 0) + (c.owed || 0));
   const pct = total > 0 ? Math.round((c.paid_total / total) * 100) : 0;
   const initial = (String(c.name).match(/[a-z0-9]/i) || ['?'])[0].toUpperCase();
-  const owed = c.owed > 0
+  const limit = (c.credit_limit === null || c.credit_limit === undefined || Number(c.credit_limit) <= 0) ? null : Number(c.credit_limit);
+  const available = limit === null ? null : r2(limit - c.owed);
+  const utilPct = limit ? Math.max(0, Math.min(100, Math.round((c.owed / limit) * 100))) : 0;
+  const utilCls = utilPct >= 90 ? 'is-danger' : utilPct >= 70 ? 'is-warn' : '';
+  const owed = (c.owed > 0
     ? `<div class="fs-4 fw-bold neg">${fmt(c.owed)}</div><div class="small text-muted">still owed</div>`
-    : `<div class="fs-4 fw-bold pos">${fmt(0)}</div><div class="small text-success">All caught up ✓</div>`;
+    : `<div class="fs-4 fw-bold pos">${fmt(0)}</div><div class="small text-success">All caught up ✓</div>`) +
+    (limit === null
+      ? '<div class="small text-muted">no limit set</div>'
+      : `<div class="small ${available < 0 ? 'neg' : 'text-success'}">${available < 0 ? 'over limit by ' + fmt(-available) : fmt(available) + ' available'}</div>` +
+        `<div class="small text-muted">of ${fmt(limit)} limit</div>`);
   const payRows = toPay.length
     ? toPay.map(ch => ccChargeRow(c.id, ch)).join('')
     : '<tr><td colspan="6" class="text-muted small">Nothing to pay — new charges show up here.</td></tr>';
@@ -2046,10 +2054,16 @@ function ccCardHtml(c, colorIndex) {
     <div class="card-body">
       <div class="cc-head mb-2">
         <span class="bucket-avatar" aria-hidden="true">${esc(initial)}</span>
-        <div class="input-group input-group-sm cc-name-group">
-          <span class="input-group-text d-none d-md-flex">Card</span>
-          <input class="form-control cc-name" value="${esc(c.name)}" aria-label="Card name">
-          <button class="btn btn-outline-primary cc-rename" type="button" data-card="${c.id}">Save</button>
+        <div class="cc-name-group">
+          <div class="input-group input-group-sm">
+            <span class="input-group-text d-none d-md-flex">Card</span>
+            <input class="form-control cc-name" value="${esc(c.name)}" aria-label="Card name">
+          </div>
+          <div class="input-group input-group-sm mt-1">
+            <span class="input-group-text">Limit</span>
+            <input type="number" step="0.01" min="0" class="form-control cc-limit" value="${limit === null ? '' : limit}" placeholder="none" aria-label="Credit limit">
+            <button class="btn btn-outline-primary cc-rename" type="button" data-card="${c.id}">Save card</button>
+          </div>
         </div>
         <div class="cc-owed">${owed}</div>
         <div class="cc-head-actions">
@@ -2057,6 +2071,15 @@ function ccCardHtml(c, colorIndex) {
           <button class="btn btn-outline-danger btn-sm cc-del-card" type="button" data-card="${c.id}">Delete card</button>
         </div>
       </div>
+      ${limit !== null ? `<div class="cc-limit mb-2">
+        <div class="d-flex justify-content-between small text-muted">
+          <span>${fmt(c.owed)} used of ${fmt(limit)}</span>
+          <span>${utilPct}% used</span>
+        </div>
+        <div class="progress cc-limit-bar ${utilCls}" style="height:6px" role="progressbar" aria-label="Credit limit used" aria-valuenow="${utilPct}" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-bar" style="width:${utilPct}%"></div>
+        </div>
+      </div>` : ''}
       <div class="mb-2">
         <div class="progress" style="height:8px" role="progressbar" aria-label="Charges paid so far" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
           <div class="progress-bar" style="width:${pct}%;background:var(--bk)"></div>
@@ -2145,9 +2168,16 @@ function ccAllHtml() {
   const cards = ccData || [];
   const rows = ccReadoutRows();
   if (!rows.length) {
+    const limited = cards.filter(c => c.credit_limit !== null && c.credit_limit !== undefined && c.credit_limit > 0);
+    const totalLimit = r2(limited.reduce((s, c) => s + c.credit_limit, 0));
+    const available = r2(limited.reduce((s, c) => s + Math.max(0, c.credit_limit - c.owed), 0));
     return `<div class="card"><div class="card-body">
       <h5>By category</h5>
       <p class="small text-muted mb-0">${cards.length ? 'Every card is paid off, so each category is exactly what the Categories tab says. Add a charge and it will show up here.' : 'No cards yet. Add one above, then add its charges.'}</p>
+      ${limited.length ? `<div class="d-flex justify-content-between small border-top pt-2 mt-2">
+        <span class="text-muted">Credit available across your cards</span>
+        <span class="fw-bold pos">${fmt(available)} <span class="text-muted fw-normal">of ${fmt(totalLimit)}</span></span>
+      </div>` : ''}
     </div></div>`;
   }
   const totalUnpaid = r2(rows.reduce((s, r) => s + r.unpaid, 0));
@@ -2157,6 +2187,11 @@ function ccAllHtml() {
   // still money available to pay the card.
   const checking = r2((ccSummary && ccSummary.balance) || 0);
   const wouldLeft = r2(checking - totalUnpaid);
+  const limited = cards.filter(c => c.credit_limit !== null && c.credit_limit !== undefined && c.credit_limit > 0);
+  const totalLimit = r2(limited.reduce((s, c) => s + c.credit_limit, 0));
+  const limitedOwed = r2(limited.reduce((s, c) => s + c.owed, 0));
+  const availableCredit = r2(Math.max(0, totalLimit - limitedOwed));
+  const overLimit = r2(Math.max(0, limitedOwed - totalLimit));
   const red = rows.filter(r => r.after !== null && r.after < 0);
   const missing = rows.filter(r => r.now === null);
   return `<div class="card mb-3">
@@ -2164,9 +2199,10 @@ function ccAllHtml() {
       <h5 class="mb-1">If every card were paid today</h5>
       <p class="text-muted small mb-3">Your whole checking balance minus what is still on the cards — then what each category would really have left. Green is yours to keep, red is still on a card.</p>
       <div class="row g-2 mb-3">
-        <div class="col-6 col-md-4"><div class="stat-tile stat-good"><div class="stat-num">${fmt(wouldLeft)}</div><div class="stat-label">left in checking</div><div class="stat-note">${fmt(checking)} − ${fmt(totalUnpaid)} on cards</div></div></div>
-        <div class="col-6 col-md-4"><div class="stat-tile stat-bad"><div class="stat-num">${fmt(totalUnpaid)}</div><div class="stat-label">still on cards</div></div></div>
-        <div class="col-12 col-md-4"><div class="stat-tile stat-plain"><div class="stat-num">${fmt(totalPaid)}</div><div class="stat-label">already paid</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-tile stat-good"><div class="stat-num">${fmt(wouldLeft)}</div><div class="stat-label">left in checking</div><div class="stat-note">${fmt(checking)} − ${fmt(totalUnpaid)} on cards</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-tile stat-bad"><div class="stat-num">${fmt(totalUnpaid)}</div><div class="stat-label">still on cards</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-tile ${overLimit > 0 ? 'stat-bad' : (limited.length ? 'stat-good' : 'stat-plain')}"><div class="stat-num">${limited.length ? fmt(availableCredit) : '—'}</div><div class="stat-label">credit available</div><div class="stat-note">${limited.length ? (overLimit > 0 ? 'over limit by ' + fmt(overLimit) : 'of ' + fmt(totalLimit) + ' limit') : 'no limits set'}</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-tile stat-plain"><div class="stat-num">${fmt(totalPaid)}</div><div class="stat-label">already paid</div></div></div>
       </div>
       ${red.length ? `<div class="alert alert-warning small"><strong>Paying all cards today would put ${red.length === 1 ? 'a category' : red.length + ' categories'} in the red:</strong> ${red.slice(0, 4).map(r => esc(r.category) + ' by ' + fmt(-r.after)).join(', ')}${red.length > 4 ? '…' : ''}. Pay part of a card, or move money first.</div>` : ''}
       ${missing.length ? `<div class="alert alert-info small"><strong>No matching category:</strong> ${missing.map(r => esc(r.category)).join(', ')}. Those charges are untagged (or tagged with a name that no longer exists), so a payment would land in a "Credit Card" category you have not created. Tag them, or add that category.</div>` : ''}
@@ -2460,6 +2496,9 @@ async function loadOverview() {
   const cash = r2(s.balance + savings.balance);
   const debt = r2(cards.reduce((t, c) => t + c.owed, 0));
   const net = r2(cash - debt);
+  const limited = cards.filter(c => c.credit_limit !== null && c.credit_limit !== undefined && c.credit_limit > 0);
+  const totalLimit = r2(limited.reduce((t, c) => t + c.credit_limit, 0));
+  const creditLeft = r2(Math.max(0, totalLimit - limited.reduce((t, c) => t + c.owed, 0)));
   const envelopes = s.envelopes.filter(e => e.available !== null)
     .slice().sort((a, b) => b.available - a.available);
   const negatives = s.envelopes.filter(e => e.available !== null && e.available < 0);
@@ -2572,6 +2611,10 @@ async function loadOverview() {
               <span class="text-muted">Total owed</span>
               <span class="fw-bold ${debt > 0 ? 'neg' : ''}">${fmt(debt)}</span>
             </div>
+            ${limited.length ? `<div class="d-flex justify-content-between small">
+              <span class="text-muted">Credit available</span>
+              <span class="fw-bold ${creditLeft <= 0 ? 'neg' : 'pos'}">${fmt(creditLeft)} <span class="text-muted fw-normal">of ${fmt(totalLimit)}</span></span>
+            </div>` : ''}
             <button class="btn btn-link btn-sm p-0 mt-1" data-goto="credit-cards">Pay a card →</button>
           </div>
         </div>
@@ -3298,16 +3341,20 @@ $('cc-cards').addEventListener('click', async e => {
     if (btn.classList.contains('cc-pay')) {
       openCcPay(cardId);
     } else if (btn.classList.contains('cc-rename')) {
-      const input = btn.closest('.input-group').querySelector('.cc-name');
-      await japi('/api/credit-cards/' + cardId, 'PATCH', { name: input.value });
+      const group = btn.closest('.cc-name-group');
+      const input = group.querySelector('.cc-name');
+      const limitInput = group.querySelector('.cc-limit');
+      await japi('/api/credit-cards/' + cardId, 'PATCH', { name: input.value, credit_limit: limitInput.value });
       await refreshApp();
-      setCcStatus(cardId, 'Name saved.', 'text-success');
+      setCcStatus(cardId, 'Card saved.', 'text-success');
     } else if (btn.classList.contains('cc-del-card')) {
       const card = (ccData || []).find(c => c.id === cardId);
       const cardName = card ? card.name : 'Card';
+      const owed = card ? card.owed : 0;
+      if (owed > 0 && !confirm('Delete "' + cardName + '"?\n\n' + fmt(owed) + ' is still unpaid on it. Its charges and payment history will be deleted too. Your checking budget will not change.')) return;
       const snapshot = Backend.exportBinary();
       await japi('/api/credit-cards/' + cardId, 'DELETE');
-      offerUndo('Card \u201c' + cardName + '\u201d deleted.', snapshot);
+      offerUndo(owed > 0 ? 'Card deleted — ' + fmt(owed) + ' of unpaid charges removed.' : 'Card "' + cardName + '" deleted.', snapshot);
       await refreshApp();
     } else if (btn.classList.contains('cc-edit')) {
       openCcCharge(cardId, Number(btn.dataset.charge));
@@ -3602,7 +3649,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=28', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=29', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };
