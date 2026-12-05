@@ -312,7 +312,7 @@
     const data = await res.json().catch(() => ({}));
     return (data.files || []).filter(f => {
       const n = f.name || '';
-      return /\.db$/i.test(n) && !/^budget-(backup|before-merge)-/i.test(n);
+      return /\.db$/i.test(n) && !/^budget-(backup|before-merge|before-upgrade)-/i.test(n);
     });
   }
 

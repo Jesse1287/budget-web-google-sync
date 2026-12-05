@@ -98,6 +98,8 @@ let splitTargetId = null;
 let editTarget = null;
 let savingsData = null;
 let savingsMode = 'deposit';
+let bucketModal = null;
+let bucketEdit = null; // bucket being edited, or null for a new one
 let ccData = [];
 let ccActive = '';          // a card id as a string, or 'all' for the readout
 let ccSummary = null;       // envelope balances, for "if paid today"
@@ -130,6 +132,15 @@ async function idbSet(key, value) {
   const db = await openIDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('kv', 'readwrite').objectStore('kv').put(value, key);
+    tx.onsuccess = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function idbDel(key) {
+  const db = await openIDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('kv', 'readwrite').objectStore('kv').delete(key);
     tx.onsuccess = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -1354,6 +1365,50 @@ function setSavingsStatus(msg, cls) {
   el.className = 'small d-block mt-2 ' + (cls || 'text-muted');
 }
 
+function setBucketStatus(msg, cls) {
+  const el = $('bucket-status');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.className = 'small d-block mt-2 ' + (cls || 'text-muted');
+}
+
+// Options for every bucket picker. The balance is in the label so a transfer
+// cannot silently pull from the wrong earmark.
+function bucketOptions(selected, excludeId) {
+  const list = (savingsData && savingsData.buckets) || [];
+  return list.filter(b => String(b.id) !== String(excludeId)).map(b =>
+    `<option value="${b.id}" ${String(b.id) === String(selected) ? 'selected' : ''}>${esc(b.name)} — ${fmt(b.balance)}</option>`
+  ).join('');
+}
+
+function savingsBucketHtml(b) {
+  const hasGoal = b.goal > 0;
+  const pct = hasGoal ? Math.max(0, Math.min(100, Math.round((b.balance / b.goal) * 100))) : 0;
+  const met = hasGoal && b.balance + 0.005 >= b.goal;
+  const left = hasGoal ? Math.max(0, r2(b.goal - b.balance)) : 0;
+  return `<div class="col-12 col-md-6 col-xl-4" data-bucket="${b.id}">
+    <div class="border rounded p-3 h-100 d-flex flex-column">
+      <div class="d-flex justify-content-between align-items-baseline gap-2">
+        <div class="fw-semibold text-break">${esc(b.name)}</div>
+        <div class="fw-bold ${b.balance < 0 ? 'neg' : ''}">${fmt(b.balance)}</div>
+      </div>
+      ${hasGoal ? `<div class="progress mt-2" style="height:8px" role="progressbar" aria-label="${esc(b.name)} goal" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-bar ${met ? 'bg-success' : 'bg-info'}" style="width:${pct}%"></div>
+        </div>
+        <div class="small ${met ? 'text-success' : 'text-muted'} d-flex justify-content-between gap-2 mt-1">
+          <span>${met ? 'Goal met ✓' : fmt(left) + ' to go'}</span><span>goal ${fmt(b.goal)}</span>
+        </div>`
+      : '<div class="small text-muted mt-1">No goal</div>'}
+      <div class="d-flex gap-2 flex-wrap mt-auto pt-2">
+        <button class="btn btn-outline-success btn-sm bucket-add" type="button" data-bucket="${b.id}">Add</button>
+        <button class="btn btn-outline-primary btn-sm bucket-take" type="button" data-bucket="${b.id}">Take out</button>
+        <button class="btn btn-outline-secondary btn-sm bucket-adjust" type="button" data-bucket="${b.id}">Adjust</button>
+        <button class="btn btn-link btn-sm p-0 ms-auto bucket-edit" type="button" data-bucket="${b.id}">Edit</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 async function loadSavings() {
   if (!categories.length) await loadCategories();
   const s = await api('/api/savings');
@@ -1364,6 +1419,10 @@ async function loadSavings() {
   $('savings-name').value = s.name;
   $('savings-ready').textContent = s.category ? fmt(s.available) : '—';
   $('savings-ready').className = 'badge fs-6 ' + (s.available !== null && s.available < 0 ? 'bg-danger' : 'bg-info');
+
+  $('bucket-list').innerHTML = (s.buckets || []).length
+    ? s.buckets.map(savingsBucketHtml).join('')
+    : '<div class="col-12"><span class="text-muted small">No buckets yet — create one above.</span></div>';
 
   const missing = !s.category || !s.category_known;
   $('savings-cat-missing').classList.toggle('d-none', !missing);
@@ -1399,69 +1458,154 @@ async function loadSavings() {
   // the account, so their account cell stays a dash).
   const rows = [];
   (s.events || []).forEach(e => {
+    if (e.kind === 'transfer') {
+      rows.push({ date: e.date, id: e.id, what: 'Moved ' + fmt(e.amount) + ' between buckets', note: e.note || '', account: null, transfer: true, category: e.category_name, category_id: null });
+      return;
+    }
     const what = e.kind === 'deposit' ? 'Moved to the account'
       : e.kind === 'withdrawal' ? 'Moved back to checking' : 'Account adjustment';
-    rows.push({ date: e.date, what: what, note: e.note || '', account: e.amount });
+    rows.push({ date: e.date, id: e.id, what: what, note: e.note || '', account: e.amount, transfer: false, category: e.category_name, category_id: e.category_id });
   });
   (s.set_asides || []).forEach(t => {
-    rows.push({ date: t.date, what: 'Set aside ' + fmt(t.amount) + ' from ' + t.other, note: '', account: null });
+    rows.push({ date: t.date, id: null, what: 'Set aside ' + fmt(t.amount) + ' from ' + t.other, note: '', account: null, transfer: false, category: '', category_id: null });
   });
   rows.sort((a, b) => b.date.localeCompare(a.date));
   $('savings-history-body').innerHTML = rows.length
-    ? rows.map(r => `<tr><td>${r.date}</td><td>${esc(r.what)}</td><td class="text-muted">${esc(r.note)}</td><td class="text-end ${r.account === null ? 'text-muted' : (r.account < 0 ? 'neg' : 'pos')}">${r.account === null ? '—' : fmt(r.account)}</td></tr>`).join('')
-    : '<tr><td colspan="4" class="text-muted small">Nothing yet. Set money aside, or move some to the account.</td></tr>';
+    ? rows.map(r => {
+        let bucketCell;
+        if (r.transfer) bucketCell = `<span class="small">${esc(r.category)}</span>`;
+        else if (r.id !== null) {
+          bucketCell = `<select class="form-select form-select-sm bucket-retag" data-event="${r.id}" aria-label="Bucket for this move">${bucketOptions(r.category_id)}</select>`;
+        } else bucketCell = '<span class="text-muted">—</span>';
+        return `<tr><td class="text-nowrap">${r.date}</td><td>${esc(r.what)}</td><td style="min-width:140px">${bucketCell}</td>` +
+          `<td class="text-muted">${esc(r.note)}</td><td class="text-end ${r.account === null ? 'text-muted' : (r.account < 0 ? 'neg' : 'pos')}">${r.account === null ? '—' : fmt(r.account)}</td></tr>`;
+      }).join('')
+    : '<tr><td colspan="5" class="text-muted small">Nothing yet. Set money aside, or move some to the account.</td></tr>';
 
   $('savings-months').innerHTML = (s.months || []).length
     ? s.months.map(m => `<tr><td>${m.month}</td><td class="text-end">${fmt(m.set_aside)}</td><td class="text-end">${fmt(m.to_account)}</td><td class="text-end">${fmt(m.from_account)}</td><td class="text-end ${m.change < 0 ? 'neg' : ''}">${fmtSigned(m.change)}</td></tr>`).join('')
     : '<tr><td colspan="5" class="text-muted small">No savings activity yet.</td></tr>';
 }
 
-function openSavingsModal(mode) {
+function openSavingsModal(mode, bucketId) {
   if (!savingsData) return;
-  if (!savingsData.category || !savingsData.category_known) {
+  const buckets = savingsData.buckets || [];
+  if (mode !== 'transfer' && (!savingsData.category || !savingsData.category_known)) {
     setSavingsStatus('Pick which category holds your savings first.', 'text-warning');
     return;
   }
+  if (mode === 'transfer' && buckets.length < 2) {
+    setSavingsStatus('Create a second bucket before moving money between buckets.', 'text-warning');
+    return;
+  }
   savingsMode = mode;
-  $('savings-modal-title').textContent = { deposit: 'Move to savings account', withdraw: 'Move back to checking', adjust: 'Adjust the account balance' }[mode];
+  const byId = id => buckets.find(b => String(b.id) === String(id));
+  const pick = byId(bucketId) || buckets[0];
+  $('savings-modal-title').textContent = {
+    deposit: 'Add money to a bucket', withdraw: 'Withdraw to checking',
+    adjust: 'Adjust a bucket', transfer: 'Move between buckets',
+  }[mode];
   $('savings-modal-note').value = '';
   $('savings-modal-date').value = localDate();
   const amt = $('savings-modal-amount');
   amt.value = '';
   amt.removeAttribute('max');
   amt.min = mode === 'adjust' ? '0' : '0.01';
+
+  const transfer = mode === 'transfer';
+  $('savings-modal-bucket-wrap').classList.toggle('d-none', transfer);
+  $('savings-modal-from-wrap').classList.toggle('d-none', !transfer);
+  $('savings-modal-to-wrap').classList.toggle('d-none', !transfer);
   $('savings-modal-cat-wrap').classList.toggle('d-none', mode !== 'withdraw');
-  if (mode === 'deposit') {
-    $('savings-modal-help').textContent = 'Takes money out of the "' + savingsData.category + '" category — still in checking — and adds it to the savings account. The Balance badge drops because that money has left checking.';
+
+  if (transfer) {
+    // Start from the bucket that can actually fund the move, not whichever one
+    // happens to be first.
+    const rich = buckets.slice().sort((a, b) => b.balance - a.balance)[0] || buckets[0];
+    const from = pick && String(pick.id) !== String(rich.id) ? pick : rich;
+    const to = buckets.find(b => String(b.id) !== String(from.id)) || buckets[1];
+    $('savings-modal-from').innerHTML = bucketOptions(from.id);
+    $('savings-modal-to').innerHTML = bucketOptions(to.id, from.id);
+    $('savings-modal-from').value = String(from.id);
+    $('savings-modal-to').value = String(to.id);
+    $('savings-modal-help').textContent = 'Moves money from one bucket to another. The account total does not change.';
     $('savings-modal-amount-label').textContent = 'Amount to move';
-    if (savingsData.available > 0) amt.value = Number(savingsData.available).toFixed(2);
-  } else if (mode === 'withdraw') {
-    $('savings-modal-help').textContent = 'Takes money out of the savings account and puts it back into a category in checking. Available in the account: ' + fmt(savingsData.balance) + '.';
-    $('savings-modal-amount-label').textContent = 'Amount to move back';
-    amt.max = String(Math.max(0, savingsData.balance));
-    $('savings-modal-cat').innerHTML = categories.filter(c => c !== REVIEW_CAT)
-      .map(c => `<option value="${esc(c)}" ${c === savingsData.category ? 'selected' : ''}>${esc(c)}</option>`).join('');
   } else {
-    $('savings-modal-help').textContent = 'Type the balance your bank shows. Any difference is recorded as an adjustment on this page; your budget totals do not change.';
-    $('savings-modal-amount-label').textContent = 'Balance at the bank';
-    amt.value = Number(savingsData.balance).toFixed(2);
+    $('savings-modal-bucket').innerHTML = bucketOptions(pick.id);
+    $('savings-modal-bucket').value = String(pick.id);
+    $('savings-modal-bucket-label').textContent = 'Bucket';
+    if (mode === 'deposit') {
+      $('savings-modal-help').textContent = 'Takes money out of the "' + savingsData.category + '" category — still in checking — and adds it to "' + pick.name + '". The Balance badge drops because that money has left checking.';
+      $('savings-modal-amount-label').textContent = 'Amount to move';
+      if (savingsData.available > 0) amt.value = Number(savingsData.available).toFixed(2);
+    } else if (mode === 'withdraw') {
+      $('savings-modal-help').textContent = 'Takes money out of "' + pick.name + '" and puts it back into a category in checking. That bucket holds ' + fmt(pick.balance) + '.';
+      $('savings-modal-amount-label').textContent = 'Amount to move back';
+      amt.max = String(Math.max(0, pick.balance));
+      $('savings-modal-cat').innerHTML = categories.filter(c => c !== REVIEW_CAT)
+        .map(c => `<option value="${esc(c)}" ${c === savingsData.category ? 'selected' : ''}>${esc(c)}</option>`).join('');
+    } else {
+      $('savings-modal-help').textContent = 'Type what "' + pick.name + '" really holds. The difference is recorded as an adjustment; your budget totals do not change.';
+      $('savings-modal-amount-label').textContent = 'Bucket balance';
+      amt.value = Number(pick.balance).toFixed(2);
+    }
   }
-  $('savings-modal-save').textContent = { deposit: 'Move', withdraw: 'Move back', adjust: 'Adjust' }[mode];
+  $('savings-modal-save').textContent = { deposit: 'Add', withdraw: 'Move back', adjust: 'Adjust', transfer: 'Move' }[mode];
   updateSavingsPreview();
   savingsModal.show();
+}
+
+// Follow a changed bucket picker without wiping the amount/date the user typed.
+function syncSavingsBucketFields() {
+  if (!savingsData || savingsMode === 'transfer') return;
+  const b = (savingsData.buckets || []).find(x => String(x.id) === $('savings-modal-bucket').value);
+  if (!b) return;
+  const amt = $('savings-modal-amount');
+  if (savingsMode === 'withdraw') {
+    amt.max = String(Math.max(0, b.balance));
+    if ((parseFloat(amt.value) || 0) > b.balance) amt.value = Number(Math.max(0, b.balance)).toFixed(2);
+    $('savings-modal-help').textContent = 'Takes money out of "' + b.name + '" and puts it back into a category in checking. That bucket holds ' + fmt(b.balance) + '.';
+  } else if (savingsMode === 'adjust') {
+    amt.value = Number(b.balance).toFixed(2);
+    $('savings-modal-help').textContent = 'Type what "' + b.name + '" really holds. The difference is recorded as an adjustment; your budget totals do not change.';
+  } else if (savingsMode === 'deposit') {
+    $('savings-modal-help').textContent = 'Takes money out of the "' + savingsData.category + '" category — still in checking — and adds it to "' + b.name + '". The Balance badge drops because that money has left checking.';
+  }
+  updateSavingsPreview();
 }
 
 function updateSavingsPreview() {
   const el = $('savings-modal-preview');
   if (!el || !savingsData) return;
   const amt = Math.round((parseFloat($('savings-modal-amount').value) || 0) * 100) / 100;
+  const buckets = savingsData.buckets || [];
+  const bySel = sel => buckets.find(b => String(b.id) === $(sel).value);
+
+  if (savingsMode === 'transfer') {
+    const from = bySel('savings-modal-from');
+    const to = bySel('savings-modal-to');
+    if (!from || !to) { el.textContent = 'Pick two different buckets.'; el.className = 'small text-danger'; return; }
+    if (!(amt > 0)) { el.textContent = 'Enter an amount.'; el.className = 'small text-muted'; return; }
+    const fromAfter = Math.round((from.balance - amt) * 100) / 100;
+    const toAfter = Math.round((to.balance + amt) * 100) / 100;
+    const red = fromAfter < 0;
+    el.innerHTML = 'Account stays ' + fmt(savingsData.balance) + ' · ' + esc(from.name) + ' ' + fmt(from.balance) + ' → ' + fmt(fromAfter) +
+      ' · ' + esc(to.name) + ' ' + fmt(to.balance) + ' → ' + fmt(toAfter) +
+      (red ? '<br><strong>That is more than "' + esc(from.name) + '" holds.</strong>' : '');
+    el.className = 'small ' + (red ? 'text-danger' : 'text-success');
+    return;
+  }
+
+  const b = bySel('savings-modal-bucket');
+  if (!b) return;
   if (savingsMode === 'adjust') {
-    const diff = Math.round((amt - savingsData.balance) * 100) / 100;
+    const diff = Math.round((amt - b.balance) * 100) / 100;
     if (Math.abs(diff) < 0.005) {
-      el.textContent = 'That is already the balance on record — nothing to adjust.';
+      el.textContent = 'That is already the balance in "' + b.name + '" — nothing to adjust.';
       el.className = 'small text-muted';
     } else {
-      el.textContent = 'Account: ' + fmt(savingsData.balance) + ' → ' + fmt(amt) + ' (' + fmtSigned(diff) + ' adjustment). Budget totals do not change.';
+      const newTotal = Math.round((savingsData.balance + diff) * 100) / 100;
+      el.textContent = '"' + b.name + '": ' + fmt(b.balance) + ' → ' + fmt(amt) + ' (' + fmtSigned(diff) + '). Account: ' + fmt(savingsData.balance) + ' → ' + fmt(newTotal) + '.';
       el.className = 'small text-info';
     }
     return;
@@ -1470,15 +1614,19 @@ function updateSavingsPreview() {
   if (savingsMode === 'deposit') {
     const ready = savingsData.available === null ? 0 : savingsData.available;
     const afterCat = Math.round((ready - amt) * 100) / 100;
+    const afterBucket = Math.round((b.balance + amt) * 100) / 100;
     const red = afterCat < 0;
     el.innerHTML = 'Account ' + fmt(savingsData.balance) + ' → ' + fmt(savingsData.balance + amt) +
+      ' · ' + esc(b.name) + ' ' + fmt(b.balance) + ' → ' + fmt(afterBucket) +
       ' · "' + esc(savingsData.category) + '" ' + fmt(ready) + ' → ' + fmt(afterCat) +
       (red ? '<br><strong>That is more than is set aside — the category goes into the red.</strong>' : '');
     el.className = 'small ' + (red ? 'text-danger' : 'text-success');
   } else {
     const after = Math.round((savingsData.balance - amt) * 100) / 100;
+    const afterBucket = Math.round((b.balance - amt) * 100) / 100;
     const red = after < 0;
     el.innerHTML = 'Account ' + fmt(savingsData.balance) + ' → ' + fmt(after) +
+      ' · ' + esc(b.name) + ' ' + fmt(b.balance) + ' → ' + fmt(afterBucket) +
       (red ? '<br><strong>That is more than the account holds.</strong>' : '');
     el.className = 'small ' + (red ? 'text-danger' : 'text-success');
   }
@@ -1495,23 +1643,35 @@ async function saveSavingsModal() {
   $('savings-modal-save').disabled = true;
   try {
     let msg;
-    if (savingsMode === 'deposit') {
+    if (savingsMode === 'transfer') {
       if (!(amt > 0)) throw new Error('Enter an amount greater than zero.');
-      await japi('/api/savings/deposit', 'POST', { amount: amt, date, note });
-      msg = 'Moved ' + fmt(amt) + ' to ' + (savingsData ? savingsData.name : 'the savings account') + '.';
-    } else if (savingsMode === 'withdraw') {
-      if (!(amt > 0)) throw new Error('Enter an amount greater than zero.');
-      const cat = $('savings-modal-cat').value;
-      await japi('/api/savings/withdraw', 'POST', { amount: amt, date, note, category: cat });
-      msg = 'Moved ' + fmt(amt) + ' back to ' + cat + '.';
+      const from = parseInt($('savings-modal-from').value, 10);
+      const to = parseInt($('savings-modal-to').value, 10);
+      if (from === to) throw new Error('Pick two different buckets.');
+      const r = await japi('/api/savings/transfer', 'POST', { from_id: from, to_id: to, amount: amt, date, note });
+      msg = 'Moved ' + fmt(amt) + ' from ' + r.from + ' to ' + r.to + '.';
     } else {
-      const r = await japi('/api/savings/adjust', 'POST', { balance: amt, date, note });
-      if (!r.changed) {
-        savingsModal.hide();
-        setSavingsStatus('That is already the balance on record — nothing to adjust.', 'text-muted');
-        return;
+      const bucket = parseInt($('savings-modal-bucket').value, 10);
+      if (!Number.isFinite(bucket)) throw new Error('Pick a bucket.');
+      const bucketName = (savingsData.buckets.find(b => b.id === bucket) || {}).name || 'the bucket';
+      if (savingsMode === 'deposit') {
+        if (!(amt > 0)) throw new Error('Enter an amount greater than zero.');
+        await japi('/api/savings/deposit', 'POST', { amount: amt, date, note, category_id: bucket });
+        msg = 'Moved ' + fmt(amt) + ' into ' + bucketName + '.';
+      } else if (savingsMode === 'withdraw') {
+        if (!(amt > 0)) throw new Error('Enter an amount greater than zero.');
+        const cat = $('savings-modal-cat').value;
+        await japi('/api/savings/withdraw', 'POST', { amount: amt, date, note, category: cat, category_id: bucket });
+        msg = 'Moved ' + fmt(amt) + ' out of ' + bucketName + ' back to ' + cat + '.';
+      } else {
+        const r = await japi('/api/savings/adjust', 'POST', { balance: amt, date, note, category_id: bucket });
+        if (!r.changed) {
+          savingsModal.hide();
+          setSavingsStatus('That is already the balance in ' + bucketName + ' — nothing to adjust.', 'text-muted');
+          return;
+        }
+        msg = 'Adjusted ' + bucketName + ' to ' + fmt(amt) + '.';
       }
-      msg = 'Account adjusted to ' + fmt(r.accounts.balance) + '.';
     }
     savingsModal.hide();
     offerUndo(msg, snapshot);
@@ -1521,6 +1681,70 @@ async function saveSavingsModal() {
     fail(e.message);
   } finally {
     $('savings-modal-save').disabled = false;
+  }
+}
+
+function bucketGoalPreview() {
+  const el = $('bucket-modal-preview');
+  if (!el) return;
+  const raw = $('bucket-modal-goal').value;
+  const goal = raw === '' ? 0 : Math.round((parseFloat(raw) || 0) * 100) / 100;
+  const bal = bucketEdit ? bucketEdit.balance : 0;
+  if (!(goal > 0)) {
+    el.textContent = bucketEdit ? 'Balance ' + fmt(bal) + ' · no goal' : 'No goal — just a place to keep the money.';
+    el.className = 'small mt-2 text-muted';
+    return;
+  }
+  const pct = Math.min(100, Math.round((bal / goal) * 100));
+  el.textContent = (bucketEdit ? 'Balance ' + fmt(bal) + ' · ' : '') + fmt(goal) + ' goal' + (bucketEdit ? ' · ' + pct + '% there' : '');
+  el.className = 'small mt-2 ' + (bal + 0.005 >= goal ? 'text-success' : 'text-muted');
+}
+
+function openBucketModal(id) {
+  bucketEdit = id ? (savingsData.buckets || []).find(b => b.id === id) || null : null;
+  $('bucket-modal-title').textContent = bucketEdit ? 'Edit bucket' : 'New bucket';
+  $('bucket-modal-name').value = bucketEdit ? bucketEdit.name : '';
+  $('bucket-modal-goal').value = bucketEdit && bucketEdit.goal > 0 ? Number(bucketEdit.goal).toFixed(2) : '';
+  $('bucket-modal-delete').classList.toggle('d-none', !bucketEdit);
+  bucketGoalPreview();
+  bucketModal.show();
+  setTimeout(() => $('bucket-modal-name').focus(), 300);
+}
+
+async function saveBucketModal() {
+  const name = $('bucket-modal-name').value.trim();
+  const raw = $('bucket-modal-goal').value;
+  const preview = $('bucket-modal-preview');
+  const fail = msg => { preview.textContent = msg; preview.className = 'small mt-2 text-danger'; };
+  if (!name) return fail('Give the bucket a name.');
+  const goalNum = parseFloat(raw);
+  if (raw !== '' && (!Number.isFinite(goalNum) || goalNum < 0)) return fail('The goal must be zero or more.');
+  const goal = raw === '' ? 0 : Math.round(goalNum * 100) / 100;
+  $('bucket-modal-save').disabled = true;
+  try {
+    if (bucketEdit) await japi('/api/savings/buckets/' + bucketEdit.id, 'PATCH', { name, goal });
+    else await japi('/api/savings/buckets', 'POST', { name, goal });
+    bucketModal.hide();
+    setBucketStatus(bucketEdit ? 'Bucket saved.' : 'Bucket added.', 'text-success');
+    await refreshApp();
+  } catch (e) {
+    fail(e.message);
+  } finally {
+    $('bucket-modal-save').disabled = false;
+  }
+}
+
+async function deleteBucket() {
+  if (!bucketEdit) return;
+  if (!confirm('Delete the bucket "' + bucketEdit.name + '"? Only an empty bucket with no history can be deleted.')) return;
+  try {
+    await japi('/api/savings/buckets/' + bucketEdit.id, 'DELETE');
+    bucketModal.hide();
+    setBucketStatus('Bucket deleted.', 'text-success');
+    await refreshApp();
+  } catch (e) {
+    $('bucket-modal-preview').textContent = e.message;
+    $('bucket-modal-preview').className = 'small mt-2 text-danger';
   }
 }
 
@@ -2197,12 +2421,48 @@ async function refreshApp() {
   await updateDataBar();
 }
 
+// A file written before savings buckets is copied to Drive untouched before
+// this version's first save can replace it. The bytes are parked in IndexedDB
+// first, so closing the tab (or being offline) cannot lose the only copy: the
+// next entry uploads it. Best effort — never blocks opening the budget.
+let upgradeBackupBusy = false;
+let preUpgradePersistedFor = null;
+async function persistPreUpgradeBytes() {
+  const bytes = Backend.preUpgradeBytes;
+  if (!bytes || preUpgradePersistedFor === bytes) return;
+  try {
+    await idbSet('preupgrade.db', bytes);
+    preUpgradePersistedFor = bytes;
+  } catch (e) { /* the in-memory copy is still tried below */ }
+}
+async function maybeUploadUpgradeBackup() {
+  if (upgradeBackupBusy || !Drive.hasRefresh()) return;
+  let bytes = Backend.preUpgradeBytes;
+  if (!bytes) {
+    try { bytes = await idbGet('preupgrade.db'); } catch (e) {}
+  }
+  if (!bytes) return;
+  upgradeBackupBusy = true;
+  try {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    await Drive.uploadBackup('budget-before-upgrade-' + stamp + '.db', bytes);
+    Backend.preUpgradeBytes = null;
+    preUpgradePersistedFor = null;
+    try { await idbDel('preupgrade.db'); } catch (e) {}
+  } catch (e) {
+    console.warn('pre-upgrade Drive backup failed; will retry', e);
+  } finally {
+    upgradeBackupBusy = false;
+  }
+}
+
 async function enterApp() {
   appReady = true;
   await loadCategories(true);
   const cfg = await api('/api/config');
   REVIEW_CAT = cfg.review_category || 'Needs Review';
   updateReviewName();
+  await persistPreUpgradeBytes();
   await saveNow();
   await updateDataBar();
   showApp();
@@ -2214,6 +2474,7 @@ async function enterApp() {
   } catch (e) { /* the overview simply shows fewer points */ }
   await refreshApp();
   startSyncPolling();
+  maybeUploadUpgradeBackup().catch(() => {});
   maybeDailyBackup();
 }
 
@@ -2430,6 +2691,7 @@ async function saveEnvelopes() {
 splitModal = new bootstrap.Modal($('split-modal'));
 editModal = new bootstrap.Modal($('edit-modal'));
 savingsModal = new bootstrap.Modal($('savings-modal'));
+bucketModal = new bootstrap.Modal($('bucket-modal'));
 ccPayModal = new bootstrap.Modal($('cc-pay-modal'));
 ccChargeModal = new bootstrap.Modal($('cc-charge-modal'));
 ccSplitModal = new bootstrap.Modal($('cc-split-modal'));
@@ -2692,6 +2954,50 @@ $('savings-adjust-btn').addEventListener('click', () => openSavingsModal('adjust
 $('savings-move-all').addEventListener('click', () => openSavingsModal('deposit'));
 $('savings-modal-amount').addEventListener('input', updateSavingsPreview);
 $('savings-modal-save').addEventListener('click', saveSavingsModal);
+$('savings-modal-bucket').addEventListener('change', syncSavingsBucketFields);
+$('savings-modal-from').addEventListener('change', () => {
+  const fromId = $('savings-modal-from').value;
+  const keep = $('savings-modal-to').value;
+  $('savings-modal-to').innerHTML = bucketOptions(keep, fromId);
+  const values = [...$('savings-modal-to').options].map(o => o.value);
+  if (!values.includes(keep)) $('savings-modal-to').value = values[0] || '';
+  updateSavingsPreview();
+});
+
+// ---- savings buckets wiring ----
+$('bucket-new').addEventListener('click', () => openBucketModal(null));
+$('bucket-transfer').addEventListener('click', () => openSavingsModal('transfer'));
+$('bucket-list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-bucket]');
+  if (!b) return;
+  const id = parseInt(b.dataset.bucket, 10);
+  if (b.classList.contains('bucket-add')) openSavingsModal('deposit', id);
+  else if (b.classList.contains('bucket-take')) openSavingsModal('withdraw', id);
+  else if (b.classList.contains('bucket-adjust')) openSavingsModal('adjust', id);
+  else if (b.classList.contains('bucket-edit')) openBucketModal(id);
+});
+$('bucket-modal-save').addEventListener('click', saveBucketModal);
+$('bucket-modal-delete').addEventListener('click', deleteBucket);
+$('bucket-modal-goal').addEventListener('input', bucketGoalPreview);
+$('bucket-modal-name').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); saveBucketModal(); }
+});
+
+// Re-tagging an old row is a full mutation, so it gets the same 12-second undo
+// as every other savings change.
+$('savings-history-body').addEventListener('change', async e => {
+  const sel = e.target.closest('.bucket-retag');
+  if (!sel) return;
+  const snapshot = Backend.exportBinary();
+  try {
+    const r = await japi('/api/savings/events/' + parseInt(sel.dataset.event, 10), 'PATCH', { category_id: parseInt(sel.value, 10) });
+    if (r.changed) offerUndo('Savings row moved from ' + r.from + ' to ' + r.to + '.', snapshot);
+    await refreshApp();
+  } catch (err) {
+    setSavingsStatus(err.message, 'text-danger');
+    await loadSavings();
+  }
+});
 
 $('savings-name-save').addEventListener('click', async () => {
   try {
@@ -3065,7 +3371,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=24', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=25', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };
