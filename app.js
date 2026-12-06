@@ -875,7 +875,7 @@ async function loadTransactions(reset) {
     if (childIds.has(t.id)) return;
     if (t.parent_id && !inPage.has(t.parent_id)) { html += orphanHtml(t); return; }
     html += rowHtml(t);
-    (byParent.get(t.id) || []).forEach(k => html += childHtml(k));
+    (byParent.get(t.id) || []).slice().sort((a, b) => a.id - b.id).forEach(k => html += childHtml(k));
   });
   $('tx-body').insertAdjacentHTML('beforeend', html);
 }
@@ -1325,11 +1325,20 @@ async function loadPaychecks(force) {
 async function loadReport() {
   const m = $('report-month').value;
   if (!m) return;
-  const s = await api('/api/report?month=' + encodeURIComponent(m));
+  const ytd = $('report-mode').value === 'ytd';
+  const s = await api('/api/report?month=' + encodeURIComponent(m) + (ytd ? '&ytd=1' : ''));
   const hasMoney = s.received || s.spent || (s.savings && (s.savings.to || s.savings.from)) || (s.income_detail || []).length || (s.expenses || []).length;
+  const startLabel = new Date(s.start + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const endDate = new Date(s.end + 'T00:00:00');
+  endDate.setDate(endDate.getDate() - 1);
+  const endLabel = endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const rangeText = s.ytd
+    ? 'Year to date · ' + startLabel + ' – ' + endLabel
+    : new Date(m + '-01T00:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const rangeLine = `<div class="small text-muted mb-2">${esc(rangeText)}</div>`;
   if (!hasMoney) {
-    $('report-body').innerHTML = '<div class="card"><div class="card-body text-center py-4">' +
-      '<p class="mb-1 fw-semibold">Nothing recorded for this month yet.</p>' +
+    $('report-body').innerHTML = rangeLine + '<div class="card"><div class="card-body text-center py-4">' +
+      '<p class="mb-1 fw-semibold">Nothing recorded for this range yet.</p>' +
       '<p class="text-muted small mb-0">Income and expenses you add on the Transactions tab show up here.</p></div></div>';
     return;
   }
@@ -1343,7 +1352,7 @@ async function loadReport() {
         <span class="text-muted">Saving is not counted as spending, and money coming back is not income.</span>
       </div></div></div>`
     : '';
-  $('report-body').innerHTML = `<div class="row g-2 mb-3">
+  $('report-body').innerHTML = `${rangeLine}<div class="row g-2 mb-3">
     <div class="col-12 col-sm-4"><div class="stat-tile stat-good h-100"><div class="stat-num">${fmt(s.received)}</div><div class="stat-label">received</div></div></div>
     <div class="col-12 col-sm-4"><div class="stat-tile stat-bad h-100"><div class="stat-num">${fmt(s.spent)}</div><div class="stat-label">spent</div></div></div>
     <div class="col-12 col-sm-4"><div class="stat-tile stat-plain h-100"><div class="stat-num">${fmt(s.net)}</div><div class="stat-label">net</div></div></div>
@@ -2030,8 +2039,9 @@ function ccPaymentsHtml(card) {
 function ccCardHtml(c, colorIndex) {
   const toPay = c.charges.filter(ch => ch.status !== 'paid');
   const paid = c.charges.filter(ch => ch.status === 'paid');
-  const total = r2((c.paid_total || 0) + (c.owed || 0));
-  const pct = total > 0 ? Math.round((c.paid_total / total) * 100) : 0;
+  const openTotal = r2(toPay.reduce((s, ch) => s + ch.amount, 0));
+  const openPaid = r2(toPay.reduce((s, ch) => s + (ch.paid || 0), 0));
+  const openPct = openTotal > 0 ? Math.max(0, Math.min(100, Math.round((openPaid / openTotal) * 100))) : 0;
   const initial = (String(c.name).match(/[a-z0-9]/i) || ['?'])[0].toUpperCase();
   const limit = (c.credit_limit === null || c.credit_limit === undefined || Number(c.credit_limit) <= 0) ? null : Number(c.credit_limit);
   const available = limit === null ? null : r2(limit - c.owed);
@@ -2080,15 +2090,15 @@ function ccCardHtml(c, colorIndex) {
           <div class="progress-bar" style="width:${utilPct}%"></div>
         </div>
       </div>` : ''}
-      <div class="mb-2">
-        <div class="progress" style="height:8px" role="progressbar" aria-label="Charges paid so far" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
-          <div class="progress-bar" style="width:${pct}%;background:var(--bk)"></div>
+      ${openTotal > 0 ? `<div class="mb-2">
+        <div class="progress" style="height:8px" role="progressbar" aria-label="Paid on the charges still on this card" aria-valuenow="${openPct}" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-bar" style="width:${openPct}%;background:var(--bk)"></div>
         </div>
         <div class="d-flex justify-content-between small text-muted mt-1 flex-wrap gap-2">
-          <span>${c.paid_total > 0 ? fmt(c.paid_total) + ' paid of ' + fmt(total) : 'Nothing paid yet'}</span>
+          <span>${fmt(openPaid)} paid of ${fmt(openTotal)} on this card</span>
           <span>${c.last_payment_date ? 'Last payment ' + c.last_payment_date : ''}</span>
         </div>
-      </div>
+      </div>` : ''}
       ${ccCardImpactHtml(c)}
       <form class="row g-2 align-items-end cc-charge-form" data-card="${c.id}">
         <div class="col-6 col-md-2">
@@ -2181,7 +2191,10 @@ function ccAllHtml() {
     </div></div>`;
   }
   const totalUnpaid = r2(rows.reduce((s, r) => s + r.unpaid, 0));
-  const totalPaid = r2(cards.reduce((s, c) => s + (c.paid_total || 0), 0));
+  const year = String(new Date().getFullYear());
+  const totalPaid = r2(cards.reduce((s, c) => s + (c.payments || [])
+    .filter(p => String(p.date).slice(0, 4) === year)
+    .reduce((a, p) => a + p.amount, 0), 0));
   // The whole checking balance minus every unpaid charge, not just the
   // categories these cards happen to touch: money in untouched envelopes is
   // still money available to pay the card.
@@ -2202,7 +2215,7 @@ function ccAllHtml() {
         <div class="col-6 col-md-3"><div class="stat-tile stat-good"><div class="stat-num">${fmt(wouldLeft)}</div><div class="stat-label">left in checking</div><div class="stat-note">${fmt(checking)} − ${fmt(totalUnpaid)} on cards</div></div></div>
         <div class="col-6 col-md-3"><div class="stat-tile stat-bad"><div class="stat-num">${fmt(totalUnpaid)}</div><div class="stat-label">still on cards</div></div></div>
         <div class="col-6 col-md-3"><div class="stat-tile ${overLimit > 0 ? 'stat-bad' : (limited.length ? 'stat-good' : 'stat-plain')}"><div class="stat-num">${limited.length ? fmt(availableCredit) : '—'}</div><div class="stat-label">credit available</div><div class="stat-note">${limited.length ? (overLimit > 0 ? 'over limit by ' + fmt(overLimit) : 'of ' + fmt(totalLimit) + ' limit') : 'no limits set'}</div></div></div>
-        <div class="col-6 col-md-3"><div class="stat-tile stat-plain"><div class="stat-num">${fmt(totalPaid)}</div><div class="stat-label">already paid</div></div></div>
+        <div class="col-6 col-md-3"><div class="stat-tile stat-plain"><div class="stat-num">${fmt(totalPaid)}</div><div class="stat-label">paid this year</div></div></div>
       </div>
       ${red.length ? `<div class="alert alert-warning small"><strong>Paying all cards today would put ${red.length === 1 ? 'a category' : red.length + ' categories'} in the red:</strong> ${red.slice(0, 4).map(r => esc(r.category) + ' by ' + fmt(-r.after)).join(', ')}${red.length > 4 ? '…' : ''}. Pay part of a card, or move money first.</div>` : ''}
       ${missing.length ? `<div class="alert alert-info small"><strong>No matching category:</strong> ${missing.map(r => esc(r.category)).join(', ')}. Those charges are untagged (or tagged with a name that no longer exists), so a payment would land in a "Credit Card" category you have not created. Tag them, or add that category.</div>` : ''}
@@ -2229,7 +2242,7 @@ function ccAllHtml() {
         <span class="small text-muted">Total still on the cards</span>
         <span class="fw-bold ${totalUnpaid > 0 ? 'neg' : ''}">${fmt(totalUnpaid)}</span>
       </div>
-      <p class="small text-muted mt-2 mb-0">Already paid on these cards: ${fmt(totalPaid)}.</p>
+      <p class="small text-muted mt-2 mb-0">Paid this year on these cards: ${fmt(totalPaid)}.</p>
     </div>
   </div>`;
 }
@@ -3428,6 +3441,20 @@ $('tx-more').addEventListener('click', async () => {
   if (!txDone) await loadTransactions(false).catch(err => alert(err.message));
 });
 
+// Filters can be folded away; remember the choice per device.
+(function initTxFilters() {
+  const box = $('tx-filters'), btn = $('tx-filters-toggle');
+  if (!box || !btn) return;
+  const apply = hidden => {
+    box.classList.toggle('d-none', hidden);
+    btn.textContent = hidden ? 'Filters' : 'Hide filters';
+    btn.setAttribute('aria-expanded', String(!hidden));
+    try { localStorage.setItem('roux.txFilters', hidden ? '0' : '1'); } catch (e) {}
+  };
+  btn.addEventListener('click', () => apply(!box.classList.contains('d-none')));
+  try { if (localStorage.getItem('roux.txFilters') === '0') apply(true); } catch (e) {}
+})();
+
 wireTxBody();
 wireReviewBody();
 
@@ -3493,6 +3520,7 @@ $('paycheck-cards').addEventListener('keydown', e => {
 });
 
 $('report-month').addEventListener('change', () => { if ($('report-month').value) loadReport().catch(err => alert(err.message)); });
+$('report-mode').addEventListener('change', () => { if ($('report-month').value) loadReport().catch(err => alert(err.message)); });
 
 $('env-add').addEventListener('click', envAdd);
 $('cat-hint-settings').addEventListener('click', () => showTab('settings'));
@@ -3649,7 +3677,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=31', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=32', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };
