@@ -574,6 +574,14 @@ select.tx-cat:focus { border-color: var(--bk); box-shadow: 0 0 0 .2rem var(--bk-
 select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg); }
 
 .filter-card { background: color-mix(in srgb, var(--bs-body-bg) 82%, transparent); }
+.filter-example { font-size: .66rem; color: var(--bs-secondary-color); font-weight: 400; margin-left: .25rem; }
+.filter-date { background: var(--bs-tertiary-bg); }
+.tx-add-sticky {
+  position: sticky; top: 44px; z-index: 1010;
+  background: var(--bs-body-bg);
+  box-shadow: 0 12px 24px -20px rgba(20, 24, 40, .5);
+}
+@media (min-width: 768px) { .tx-add-sticky { top: 46px; } }
 
 /* table headers match the savings ledger */
 .table > thead th {
@@ -832,10 +840,11 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
         <p class="page-sub">Everything in and out, with a colour per category.</p>
       </div>
       <div class="page-actions">
+        <button class="btn btn-outline-secondary btn-sm" id="tx-filters-toggle" type="button" aria-expanded="true" aria-controls="tx-filters">Hide filters</button>
         <button class="btn btn-outline-primary btn-sm" id="tx-interest-btn" type="button">+ Interest received</button>
       </div>
     </div>
-  <div class="card mb-3 d-none" id="add-panel">
+  <div class="card mb-3 d-none tx-add-sticky" id="add-panel">
     <div class="card-body py-2">
       <form id="add-form" class="row g-2 align-items-end">
         <div class="col-6 col-md-2">
@@ -884,7 +893,7 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
     </div>
   </div>
 
-    <div class="card filter-card mb-2">
+    <div class="card filter-card mb-2" id="tx-filters">
       <div class="card-body py-2">
         <div class="row g-2 align-items-end">
       <div class="col-6 col-md-2">
@@ -905,12 +914,12 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
         <input type="search" id="tx-search" class="form-control form-control-sm" placeholder="Description">
       </div>
       <div class="col-6 col-md-2">
-        <label class="form-label small mb-0" for="tx-from">From</label>
-        <input type="date" id="tx-from" class="form-control form-control-sm">
+        <label class="form-label small mb-0" for="tx-from">From <span class="filter-example">e.g. 12/01/2026</span></label>
+        <input type="date" id="tx-from" class="form-control form-control-sm filter-date">
       </div>
       <div class="col-6 col-md-2">
-        <label class="form-label small mb-0" for="tx-to">To</label>
-        <input type="date" id="tx-to" class="form-control form-control-sm">
+        <label class="form-label small mb-0" for="tx-to">To <span class="filter-example">e.g. 12/31/2026</span></label>
+        <input type="date" id="tx-to" class="form-control form-control-sm filter-date">
       </div>
         </div>
       </div>
@@ -1112,6 +1121,10 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
         <p class="page-sub">Covers what's been entered since the last <em>New Period</em>.</p>
       </div>
       <div class="page-actions">
+        <select id="report-mode" class="form-select form-select-sm" style="width:auto" aria-label="Report range">
+          <option value="month">Month</option>
+          <option value="ytd">Year to date</option>
+        </select>
         <input type="month" id="report-month" class="form-control form-control-sm" style="width:auto">
       </div>
     </div>
@@ -1210,7 +1223,7 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
               <button id="data-new" class="btn btn-outline-danger btn-sm">Start fresh</button>
             </div>
             <p class="small text-muted mt-2 mb-0">Import is for a <code>budget.db</code> from another copy of this app — an older version, or a different Google account. The file is checked first, the budget you have now is copied to Google Drive, and only then is it replaced.</p>
-            <p class="small text-muted mt-1 mb-0">App version 31</p>
+            <p class="small text-muted mt-1 mb-0">App version 32</p>
           </div>
         </div>
       </div>
@@ -1617,8 +1630,8 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
 <script>window.SQLJS_BASE = "https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/";</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
-<script src="backend.js?v=31"></script>
-<script src="drive.js?v=31"></script>
-<script src="app.js?v=31"></script>
+<script src="backend.js?v=32"></script>
+<script src="drive.js?v=32"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>

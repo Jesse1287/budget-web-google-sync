@@ -385,7 +385,7 @@ const Backend = {
         const offset = parseInt(p.offset || '0', 10) || 0;
         args.push(limit, offset);
         return this.qAll('SELECT * FROM transactions WHERE ' + clauses.join(' AND ') +
-            ' ORDER BY date DESC, id ASC LIMIT ? OFFSET ?', args);
+            ' ORDER BY date DESC, id DESC LIMIT ? OFFSET ?', args);
     },
 
     transactionParts(id) {
@@ -416,9 +416,13 @@ const Backend = {
         return counts;
     },
 
-    report(month) {
+    report(month, ytd) {
         if (!month || month.length !== 7 || month.charAt(4) !== '-') throw new Error('month must be YYYY-MM');
-        const prefix = month + '%';
+        const year = month.slice(0, 4);
+        const m = parseInt(month.slice(5, 7), 10);
+        const end = m === 12 ? String(Number(year) + 1) + '-01-01' : year + '-' + String(m + 1).padStart(2, '0') + '-01';
+        const start = ytd ? year + '-01-01' : month + '-01';
+        const range = [start, end];
         const plannedRow = this.q1(
             'SELECT COALESCE(SUM(pa.amount),0) AS t FROM paycheck_allocations pa JOIN paychecks p ON p.id=pa.paycheck_id WHERE p.is_budget=0');
         const planned = plannedRow ? plannedRow.t : 0;
@@ -430,27 +434,27 @@ const Backend = {
             incomeDetail[k].amount += amt;
             incomeDetail[k].count += 1;
         };
-        this.qAll("SELECT description, amount FROM transactions WHERE type='income' AND date LIKE ?", [prefix])
+        this.qAll("SELECT description, amount FROM transactions WHERE type='income' AND date >= ? AND date < ?", range)
             .forEach(r => setIn(r.description, r.amount, 'Income'));
         this.qAll("SELECT description, SUM(amount) AS t FROM transactions WHERE type='allocation' AND parent_id IS NULL " +
-            "AND source != 'carryover' AND source != 'transfer' AND source != 'savings_withdrawal' AND date LIKE ? " +
-            "GROUP BY lower(description), description", [prefix])
+            "AND source != 'carryover' AND source != 'transfer' AND source != 'savings_withdrawal' AND date >= ? AND date < ? " +
+            "GROUP BY lower(description), description", range)
             .forEach(r => setIn(r.description, r.t, 'Allocation'));
 
         const expenseRows = this.qAll(
-            "SELECT category, SUM(-amount) AS t FROM transactions WHERE type='expense' AND date LIKE ? " +
+            "SELECT category, SUM(-amount) AS t FROM transactions WHERE type='expense' AND date >= ? AND date < ? " +
             "AND source != 'savings' " +
             "AND id NOT IN (SELECT DISTINCT parent_id FROM transactions WHERE parent_id IS NOT NULL) " +
-            "GROUP BY category ORDER BY t DESC", [prefix])
+            "GROUP BY category ORDER BY t DESC", range)
             .map(r => ({ category: r.category, amount: round2(r.t) }));
 
         // Money moved to the bank savings account left checking, but it is not
         // "spending" and coming back is not "income" — show both as their own
-        // line so the month still adds up without pretending to have spent it.
+        // line so the period still adds up without pretending to have spent it.
         const savingsTo = this.q1("SELECT COALESCE(SUM(-amount),0) AS t FROM transactions " +
-            "WHERE type='expense' AND source='savings' AND date LIKE ?", [prefix]).t;
+            "WHERE type='expense' AND source='savings' AND date >= ? AND date < ?", range).t;
         const savingsFrom = this.q1("SELECT COALESCE(SUM(amount),0) AS t FROM transactions " +
-            "WHERE type='allocation' AND source='savings_withdrawal' AND date LIKE ?", [prefix]).t;
+            "WHERE type='allocation' AND source='savings_withdrawal' AND date >= ? AND date < ?", range).t;
 
         let received = 0, spent = 0;
         Object.values(incomeDetail).forEach(v => received += v.amount);
@@ -458,6 +462,9 @@ const Backend = {
         received = round2(received); spent = round2(spent);
         return {
             month,
+            ytd: !!ytd,
+            start,
+            end,
             planned: round2(planned),
             received,
             income_detail: Object.values(incomeDetail).sort((a, b) => b.amount - a.amount),
@@ -1252,7 +1259,7 @@ const Backend = {
         const qi = route.indexOf('?');
         if (qi >= 0) {
             const sp = new URLSearchParams(route.slice(qi + 1));
-            for (const k of ['type', 'category', 'q', 'date_from', 'date_to', 'limit', 'offset', 'month', 'amount']) {
+            for (const k of ['type', 'category', 'q', 'date_from', 'date_to', 'limit', 'offset', 'month', 'amount', 'ytd']) {
                 if (sp.has(k)) query[k] = sp.get(k);
             }
             route = route.slice(0, qi);
@@ -1265,7 +1272,7 @@ const Backend = {
             else if (route === 'transactions') result = this.listTransactions(query);
             else if (route === 'categories') result = this.categories();
             else if (route === 'hints') result = this.hints();
-            else if (route === 'report') result = this.report(query.month || '');
+            else if (route === 'report') result = this.report(query.month || '', query.ytd === '1' || query.ytd === 'true');
             else if (route === 'paychecks') result = this.paychecks();
             else if (route === 'savings') result = this.savings();
             else if (route === 'credit-cards') result = this.creditCards();
