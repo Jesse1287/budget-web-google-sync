@@ -93,7 +93,7 @@ let undoState = null;         // DB snapshot offered as "Undo" after a delete
 let undoTimer = null;
 let dailyBackupTried = '';
 let idbPromise = null;
-let splitModal, editModal, savingsModal, ccPayModal, ccChargeModal, ccSplitModal, interestModal;
+let splitModal, editModal, savingsModal, ccPayModal, ccChargeModal, ccSplitModal, ccPaymentModal, interestModal;
 let splitTargetId = null;
 let editTarget = null;
 let savingsData = null;
@@ -106,6 +106,7 @@ let ccSummary = null;       // envelope balances, for "if paid today"
 let ccPayCard = null;
 let ccEditTarget = null;
 let ccSplitTarget = null;
+let ccPaymentTarget = null; // { cardId, paymentId, amount } while editing a payment
 
 function openIDB() {
   if (!idbPromise) {
@@ -2024,15 +2025,26 @@ function ccCardImpactHtml(card) {
 function ccPaymentsHtml(card) {
   const rows = card.payments || [];
   const body = rows.length
-    ? rows.map(p => `<tr><td>${p.date}</td><td class="text-end">${fmt(p.amount)}</td></tr>`).join('')
-    : '<tr><td colspan="2" class="text-muted small">No payments yet.</td></tr>';
+    ? rows.map(p => {
+      const parts = p.parts || [];
+      const from = parts.length
+        ? parts.map(x => `${esc(x.category)} ${fmt(x.amount)}`).join(' · ')
+        : '<span class="text-muted">categories unavailable (from an earlier period)</span>';
+      return `<div class="cc-pay-row d-flex flex-wrap align-items-center gap-2 border-top py-2">
+        <span class="small text-muted text-nowrap">${esc(p.date)}</span>
+        <span class="fw-semibold text-nowrap">${fmt(p.amount)}</span>
+        <span class="small flex-grow-1 cc-pay-from">${from}</span>
+        <span class="d-flex gap-1">
+          ${p.editable ? `<button class="btn btn-outline-secondary btn-sm cc-pay-edit" type="button" data-card="${card.id}" data-pay="${p.id}" title="Change which categories this payment came from">Edit</button>` : ''}
+          <button class="btn btn-outline-danger btn-sm cc-pay-del" type="button" data-card="${card.id}" data-pay="${p.id}" title="Delete this payment" aria-label="Delete this payment">×</button>
+        </span>
+      </div>`;
+    }).join('')
+    : '<p class="text-muted small mb-0">No payments yet.</p>';
   return `<details class="mt-3">
     <summary class="small text-muted">Payments (${rows.length})</summary>
-    <table class="table table-sm mb-0 mt-2" style="max-width:420px">
-      <thead><tr><th>Date</th><th class="text-end">Amount</th></tr></thead>
-      <tbody>${body}</tbody>
-    </table>
-    <p class="small text-muted mt-2 mb-0">Each payment is one expense in <strong>Transactions</strong>, split across the categories its charges were tagged with. Delete it there to put those charges back to unpaid.</p>
+    <div class="mt-1">${body}</div>
+    <p class="small text-muted mt-2 mb-0">A payment is the money leaving checking — it came out of the categories its charges were tagged with. Use <strong>Edit</strong> to move that money to different categories, or <strong>×</strong> to delete the payment and put those charges back to unpaid.</p>
   </details>`;
 }
 
@@ -2447,6 +2459,102 @@ async function saveCcSplit() {
   } finally {
     $('cc-split-save').disabled = false;
   }
+}
+
+// ---- edit or delete a payment after the fact ----
+// A payment is one expense, so re-tagging it only moves money between
+// envelopes: the card, its charges and the paid amount stay exactly as they
+// were. Deleting it removes the expense and puts the charges back to unpaid.
+function ccPaymentCatOptions(selected) {
+  const list = categories.filter(c => c !== REVIEW_CAT);
+  if (selected && !list.includes(selected)) list.push(selected);
+  return '<option value="">— none —</option>' +
+    list.map(c => `<option value="${esc(c)}" ${c === selected ? 'selected' : ''}>${esc(c)}</option>`).join('');
+}
+
+function openCcPayment(cardId, paymentId) {
+  const card = (ccData || []).find(c => c.id === cardId);
+  const p = card && (card.payments || []).find(x => x.id === paymentId);
+  if (!p) return;
+  ccPaymentTarget = { cardId: cardId, paymentId: paymentId, amount: p.amount };
+  $('cc-payment-title').textContent = 'Edit payment — ' + card.name;
+  $('cc-payment-sub').textContent = fmt(p.amount) + ' paid on ' + p.date + '. Choose the categories the money should come out of.';
+  $('cc-payment-target').textContent = fmt(p.amount);
+  $('cc-payment-rows').innerHTML = '';
+  const rows = (p.parts && p.parts.length)
+    ? p.parts
+    : [{ category: categories.find(c => c !== REVIEW_CAT) || '', amount: p.amount }];
+  rows.forEach(r => addCcPaymentRow(r.amount, r.category));
+  ccPaymentTotal();
+  ccPaymentModal.show();
+}
+
+function addCcPaymentRow(amount, category) {
+  const one = document.querySelectorAll('#cc-payment-rows .ccp-row').length === 0;
+  const div = document.createElement('div');
+  div.className = 'row g-2 mb-1 align-items-center ccp-row';
+  div.innerHTML = `<div class="col-7"><select class="form-select form-select-sm ccp-cat" aria-label="Category">${ccPaymentCatOptions(category || '')}</select></div>
+    <div class="col-4"><input type="number" step="0.01" min="0" class="form-control form-control-sm ccp-amt" value="${amount != null ? Number(amount).toFixed(2) : ''}" placeholder="0.00" aria-label="Amount"></div>
+    <div class="col-1"><button type="button" class="btn btn-outline-danger btn-sm ccp-rm" title="Remove" aria-label="Remove this category"${one ? ' disabled' : ''}>×</button></div>`;
+  div.querySelector('.ccp-rm').addEventListener('click', () => {
+    if (document.querySelectorAll('#cc-payment-rows .ccp-row').length <= 1) return;
+    div.remove();
+    ccPaymentTotal();
+  });
+  div.querySelectorAll('input,select').forEach(el => el.addEventListener('input', ccPaymentTotal));
+  $('cc-payment-rows').appendChild(div);
+  ccPaymentTotal();
+}
+
+function ccPaymentValues() {
+  return [...document.querySelectorAll('#cc-payment-rows .ccp-row')].map(r => ({
+    amount: Math.round((parseFloat(r.querySelector('.ccp-amt').value) || 0) * 100) / 100,
+    category: r.querySelector('.ccp-cat').value,
+  }));
+}
+
+function ccPaymentTotal() {
+  const totalC = ccPaymentValues().reduce((s, p) => s + Math.round(p.amount * 100), 0);
+  const targetC = ccPaymentTarget ? Math.round(ccPaymentTarget.amount * 100) : 0;
+  const diffC = targetC - totalC;
+  const el = $('cc-payment-total');
+  el.textContent = fmt(totalC / 100);
+  el.className = totalC === targetC ? 'text-success fw-bold' : 'text-danger fw-bold';
+  const left = $('cc-payment-left');
+  left.textContent = totalC === targetC ? '— all assigned' : '— ' + fmt(Math.abs(diffC) / 100) + (diffC > 0 ? ' left' : ' over');
+  left.className = 'text-muted';
+  $('cc-payment-save').disabled = totalC !== targetC;
+}
+
+async function saveCcPayment() {
+  if (!ccPaymentTarget) return;
+  const parts = ccPaymentValues().filter(p => p.amount > 0 && p.category);
+  if (parts.some(p => !p.category)) { alert('Pick a category for every amount.'); return; }
+  const totalC = parts.reduce((s, p) => s + Math.round(p.amount * 100), 0);
+  if (totalC !== Math.round(ccPaymentTarget.amount * 100)) {
+    alert('The categories must add up to ' + fmt(ccPaymentTarget.amount) + '.');
+    return;
+  }
+  const target = ccPaymentTarget;
+  $('cc-payment-save').disabled = true;
+  try {
+    await japi('/api/credit-cards/' + target.cardId + '/payments/' + target.paymentId, 'PATCH', { parts: parts });
+    ccPaymentModal.hide();
+    await refreshApp();
+    setCcStatus(target.cardId, 'Payment categories saved.', 'text-success');
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    $('cc-payment-save').disabled = false;
+  }
+}
+
+async function deleteCcPayment(cardId, paymentId) {
+  const snapshot = Backend.exportBinary();
+  await japi('/api/credit-cards/' + cardId + '/payments/' + paymentId, 'DELETE');
+  ccPaymentModal.hide();
+  offerUndo('Card payment deleted — its charges are unpaid again.', snapshot);
+  await refreshApp();
 }
 
 function renderEnvChips() {
@@ -2958,6 +3066,7 @@ bucketModal = new bootstrap.Modal($('bucket-modal'));
 ccPayModal = new bootstrap.Modal($('cc-pay-modal'));
 ccChargeModal = new bootstrap.Modal($('cc-charge-modal'));
 ccSplitModal = new bootstrap.Modal($('cc-split-modal'));
+ccPaymentModal = new bootstrap.Modal($('cc-payment-modal'));
 interestModal = new bootstrap.Modal($('interest-modal'));
 
 $('add-date').value = localDate();
@@ -3393,6 +3502,10 @@ $('cc-cards').addEventListener('click', async e => {
       await japi('/api/credit-cards/' + cardId + '/charges/' + btn.dataset.charge, 'DELETE');
       offerUndo('Charge deleted.', snapshot);
       await refreshApp();
+    } else if (btn.classList.contains('cc-pay-edit')) {
+      openCcPayment(cardId, Number(btn.dataset.pay));
+    } else if (btn.classList.contains('cc-pay-del')) {
+      await deleteCcPayment(cardId, Number(btn.dataset.pay));
     }
   } catch (err) {
     setCcStatus(cardId, err.message, 'text-danger');
@@ -3429,6 +3542,11 @@ $('cc-pay-save').addEventListener('click', saveCcPay);
 $('cc-charge-save').addEventListener('click', saveCcCharge);
 $('cc-split-add').addEventListener('click', () => addCcSplitRow(null, ''));
 $('cc-split-save').addEventListener('click', saveCcSplit);
+$('cc-payment-add').addEventListener('click', () => addCcPaymentRow(null, ''));
+$('cc-payment-save').addEventListener('click', saveCcPayment);
+$('cc-payment-delete').addEventListener('click', () => {
+  if (ccPaymentTarget) deleteCcPayment(ccPaymentTarget.cardId, ccPaymentTarget.paymentId).catch(e => alert(e.message));
+});
 
 ['tx-filter-type', 'tx-filter-category', 'tx-from', 'tx-to'].forEach(id => {
   $(id).addEventListener('change', () => loadTransactions(true).catch(err => alert(err.message)));
@@ -3677,7 +3795,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=33', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=34', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };
