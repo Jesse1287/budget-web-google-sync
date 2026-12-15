@@ -832,7 +832,7 @@ const Backend = {
 
     _ccPayments(cardId) {
         return this.qAll('SELECT * FROM cc_payments WHERE card_id=? ORDER BY date, id', [cardId])
-            .map(p => ({ date: p.date, cents: Math.round(round2(p.amount) * 100) }));
+            .map(p => ({ id: p.id, date: p.date, cents: Math.round(round2(p.amount) * 100) }));
     },
 
     // Oldest charge first, oldest payment first. Returns how many cents each
@@ -870,6 +870,84 @@ const Backend = {
         const totalC = charges.reduce((s, c) => s + c.cents, 0);
         const paidC = charges.reduce((s, c) => s + c.paidC, 0);
         return { charges: charges, totalC: totalC, paidC: paidC, owedC: Math.max(0, totalC - paidC) };
+    },
+
+    // Where each payment lands on the charge stream: the charges in FIFO
+    // order, and for each payment the slices (idx, start, cents) it consumed,
+    // so an edited payment can rewrite exactly its own categories.
+    _ccPaymentSpans(cardId) {
+        const charges = this._ccCharges(cardId);
+        const payments = this._ccPayments(cardId);
+        const spans = [];
+        let ci = 0;
+        let leftC = charges.length ? charges[0].cents : 0;
+        const paidOn = charges.map(() => 0);
+        for (const p of payments) {
+            let payC = p.cents;
+            const entries = [];
+            while (payC > 0 && ci < charges.length) {
+                if (leftC <= 0) {
+                    ci += 1;
+                    leftC = ci < charges.length ? charges[ci].cents : 0;
+                    continue;
+                }
+                const take = Math.min(payC, leftC);
+                entries.push({ idx: ci, start: paidOn[ci], cents: take });
+                paidOn[ci] += take;
+                payC -= take;
+                leftC -= take;
+            }
+            spans.push({ id: p.id, entries: entries });
+        }
+        return { charges: charges, spans: spans };
+    },
+
+    // Replace the [start, start + length) cents of one charge's slice list,
+    // keeping everything before and after it in consumption order.
+    _ccReplaceSlices(slices, start, length, replacement) {
+        const before = [];
+        const after = [];
+        let pos = 0;
+        const end = start + length;
+        for (const [cat, cents] of slices) {
+            const s = pos;
+            const e = pos + cents;
+            if (e <= start) before.push([cat, cents]);
+            else if (s >= end) after.push([cat, cents]);
+            else {
+                if (s < start) before.push([cat, start - s]);
+                if (e > end) after.push([cat, e - end]);
+            }
+            pos = e;
+        }
+        return before.concat(replacement, after);
+    },
+
+    _ccMergeSlices(slices) {
+        const out = [];
+        for (const [cat, cents] of slices) {
+            if (cents <= 0) continue;
+            if (out.length && String(out[out.length - 1][0] || '') === String(cat || '')) {
+                out[out.length - 1][1] += cents;
+            } else {
+                out.push([cat, cents]);
+            }
+        }
+        return out;
+    },
+
+    // Store a charge's category slices back as a tag or split parts.
+    _ccStoreSlices(chargeId, slices) {
+        this.run('DELETE FROM credit_card_charge_parts WHERE charge_id=?', [chargeId]);
+        if (slices.length === 1) {
+            this.run('UPDATE credit_card_charges SET category=? WHERE id=?', [slices[0][0] || null, chargeId]);
+            return;
+        }
+        this.run('UPDATE credit_card_charges SET category=NULL WHERE id=?', [chargeId]);
+        for (const [cat, cents] of slices) {
+            this.run('INSERT INTO credit_card_charge_parts (charge_id, category, amount) VALUES (?,?,?)',
+                [chargeId, cat || '', round2(cents / 100)]);
+        }
     },
 
     // Per-category totals for the card readout: what paying the card would take
@@ -1230,6 +1308,34 @@ const Backend = {
             this.run('UPDATE transactions SET category=? WHERE id=?', [keys[0], tx.id]);
         } else {
             this._applySplit(tx.id, keys.map(k => [merged[k] / 100, k]), 'cc_payment');
+        }
+        // Also re-tag the slice of the original charge(s) this payment consumed,
+        // so the charge box shows what the payment actually came out of. Unpaid
+        // slices and slices belonging to other payments keep their categories.
+        const newSlices = keys.map(k => [k, merged[k]]);
+        const spanInfo = this._ccPaymentSpans(cardId);
+        const span = spanInfo.spans.find(s => s.id === paymentId);
+        if (span && span.entries.reduce((s, e) => s + e.cents, 0) === amountC) {
+            let si = 0;
+            let sleft = newSlices[0][1];
+            for (const entry of span.entries) {
+                let n = entry.cents;
+                const rep = [];
+                while (n > 0) {
+                    if (sleft <= 0) {
+                        si += 1;
+                        sleft = newSlices[si][1];
+                    }
+                    const take = Math.min(n, sleft);
+                    rep.push([newSlices[si][0], take]);
+                    sleft -= take;
+                    n -= take;
+                }
+                const ch = spanInfo.charges[entry.idx];
+                let slices = this._chargeSlices(ch);
+                slices = this._ccMergeSlices(this._ccReplaceSlices(slices, entry.start, entry.cents, rep));
+                this._ccStoreSlices(ch.id, slices);
+            }
         }
         return { status: 'ok', parts: keys.map(k => ({ category: k, amount: round2(merged[k] / 100) })) };
     },
