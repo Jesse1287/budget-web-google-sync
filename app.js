@@ -665,16 +665,36 @@ function updateReviewName() {
 
 async function loadSummary() {
   await loadCategories();
-  const s = await api('/api/summary');
+  const [s, cards] = await Promise.all([api('/api/summary'), api('/api/credit-cards')]);
+  ccData = cards;
   $('balance').textContent = fmt(s.balance);
   $('review-count').textContent = s.needs_review.length;
+  const unpaid = ccUnpaidMap();
+  const names = new Set(s.envelopes.map(e => e.name));
+  let unmatched = 0;
+  unpaid.forEach((amt, name) => { if (!names.has(name)) unmatched = r2(unmatched + amt); });
   $('envelope-body').innerHTML = s.envelopes.map(e => {
     const over = e.available !== null && e.available < 0;
     const cls = over ? 'over' : '';
     const bal = e.available === null ? '—' : `<span class="${over ? 'neg' : ''}">${fmt(e.available)}</span>`;
     const tag = over ? ' <span class="badge text-bg-danger">over</span>' : '';
-    return `<tr class="cat-row ${catClass(e.name)} ${cls}"><td><span class="cat-name ${catClass(e.name)}"><span class="bk-dot"></span>${esc(e.name)}</span>${tag}</td><td class="text-end">${bal}</td></tr>`;
+    const onCards = e.available === null ? 0 : (unpaid.get(e.name) || 0);
+    const row = `<tr class="cat-row ${catClass(e.name)} ${cls}${onCards > 0 ? ' has-cc' : ''}"><td><span class="cat-name ${catClass(e.name)}"><span class="bk-dot"></span>${esc(e.name)}</span>${tag}</td><td class="text-end">${bal}</td></tr>`;
+    if (!(onCards > 0)) return row;
+    const after = r2(e.available - onCards);
+    return row + `<tr class="cat-after ${catClass(e.name)}"><td colspan="2">
+      After cards <span class="fw-semibold ${after < 0 ? 'neg' : 'pos'}">${fmt(after)}</span>
+      <span>· ${fmt(onCards)} on cards</span>
+    </td></tr>`;
   }).join('');
+  const totalOnCards = r2([...unpaid.values()].reduce((a, b) => a + b, 0));
+  const extra = $('cat-cc-extra');
+  if (extra) {
+    extra.innerHTML = totalOnCards > 0
+      ? (unmatched > 0 ? `<div class="alert alert-info small mb-2">${fmt(unmatched)} of card charges are not tagged to a category in this list. They will come out of <strong>Credit Card</strong> when you pay.</div>` : '') +
+        `<div class="small text-muted border-top pt-2">Checking ${fmt(s.balance)} − ${fmt(totalOnCards)} on cards = <strong class="${r2(s.balance - totalOnCards) < 0 ? 'neg' : ''}">${fmt(r2(s.balance - totalOnCards))}</strong> after cards</div>`
+      : '';
+  }
   allocEnvelopes = s.envelopes.filter(e => e.available !== null);
   updateTransferPreview();
   const catHint = $('cat-hint');
@@ -2008,6 +2028,20 @@ function ccEnvelopeMap() {
   return map;
 }
 
+// Every category that still has money on a card, summed across cards. The
+// Categories tab uses this to show what each envelope would hold if the cards
+// were paid today.
+function ccUnpaidMap() {
+  const map = new Map();
+  (ccData || []).forEach(card => {
+    (card.by_category || []).forEach(r => {
+      if (!(r.unpaid > 0)) return;
+      map.set(r.category, r2((map.get(r.category) || 0) + r.unpaid));
+    });
+  });
+  return map;
+}
+
 function ccImpactRows(card) {
   const env = ccEnvelopeMap();
   return (card.by_category || [])
@@ -2136,27 +2170,27 @@ function ccCardHtml(c, colorIndex) {
         </div>
       </div>` : ''}
       ${ccCardImpactHtml(c)}
-      <form class="row g-2 align-items-end cc-charge-form" data-card="${c.id}">
-        <div class="col-6 col-md-2">
+      <form class="row g-2 align-items-end cc-charge-form cc-charge-sticky" data-card="${c.id}">
+        <div class="col-4 col-md-2 order-1 order-md-1">
           <label class="form-label small mb-0">Date</label>
           <input type="date" class="form-control form-control-sm cc-date" value="${localDate()}" required>
         </div>
-        <div class="col-6 col-md-3">
-          <label class="form-label small mb-0">What</label>
-          <input type="text" class="form-control form-control-sm cc-desc" placeholder="Groceries" required>
-        </div>
-        <div class="col-6 col-md-2">
+        <div class="col-4 col-md-2 order-2 order-md-3">
           <label class="form-label small mb-0">Amount</label>
           <input type="number" step="0.01" min="0.01" class="form-control form-control-sm cc-amount" placeholder="0.00" required>
         </div>
-        <div class="col-6 col-md-3">
+        <div class="col-4 col-md-2 order-3 order-md-5 d-grid">
+          <button class="btn btn-outline-primary btn-sm" type="submit"><span class="d-md-none">Add</span><span class="d-none d-md-inline">Add charge</span></button>
+        </div>
+        <div class="col-7 col-md-3 order-4 order-md-2">
+          <label class="form-label small mb-0">What</label>
+          <input type="text" class="form-control form-control-sm cc-desc" placeholder="Groceries" required>
+        </div>
+        <div class="col-5 col-md-3 order-5 order-md-4">
           <label class="form-label small mb-0">Category</label>
           <select class="form-select form-select-sm cc-cat">${ccCatOptions('')}</select>
         </div>
-        <div class="col-12 col-md-2 d-grid">
-          <button class="btn btn-outline-primary btn-sm" type="submit">Add charge</button>
-        </div>
-        <div class="col-12 d-flex flex-wrap align-items-center gap-2">
+        <div class="col-12 order-6 cc-status-row d-flex flex-wrap align-items-center gap-2">
           <span class="small cc-status"></span>
           <button class="btn btn-link btn-sm p-0 ms-auto cc-interest" type="button" title="Pre-fill an interest charge">Charged interest? Fill it in →</button>
         </div>
