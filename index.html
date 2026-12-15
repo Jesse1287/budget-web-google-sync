@@ -462,6 +462,15 @@ select.bucket-retag:focus {
 .cc-card .cc-limit-bar.is-warn .progress-bar { background: var(--bs-warning) !important; }
 .cc-card .cc-limit-bar.is-danger .progress-bar { background: var(--bs-danger) !important; }
 .cc-head-actions { grid-area: actions; display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+/* Undo sits over the page, so give it the full width on a phone. Pinned at
+   left:50% it can only be half the screen wide, which turns a sentence into a
+   tall column of single words. */
+#undo-toast { max-width: calc(100vw - 1.5rem); }
+@media (max-width: 575.98px) {
+  #undo-toast { left: .75rem !important; right: .75rem; transform: none !important; }
+}
+.cc-pay-from { flex: 1 1 10rem; }
+.cc-pay-row .btn { flex: 0 0 auto; }
 @media (min-width: 768px) {
   .cc-head {
     grid-template-columns: auto minmax(0, 300px) 1fr auto;
@@ -1236,7 +1245,7 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
               <button id="data-new" class="btn btn-outline-danger btn-sm">Start fresh</button>
             </div>
             <p class="small text-muted mt-2 mb-0">Import is for a <code>budget.db</code> from another copy of this app — an older version, or a different Google account. The file is checked first, the budget you have now is copied to Google Drive, and only then is it replaced.</p>
-            <p class="small text-muted mt-1 mb-0">App version 33</p>
+            <p class="small text-muted mt-1 mb-0">App version 34</p>
           </div>
         </div>
       </div>
@@ -1534,6 +1543,26 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
   </div>
 </div>
 
+<div class="modal fade" id="cc-payment-modal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title" id="cc-payment-title">Edit card payment</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <p id="cc-payment-sub" class="small text-muted"></p>
+        <div id="cc-payment-rows"></div>
+        <button type="button" class="btn btn-link btn-sm p-0" id="cc-payment-add">+ Add category</button>
+        <p class="small mt-2 mb-0">Assigned <span id="cc-payment-total"></span> of <span id="cc-payment-target"></span> <span id="cc-payment-left" class="text-muted"></span></p>
+        <p class="small text-muted mb-0">This moves the money between categories only — the card, the charges it paid and the payment amount stay the same. To change the amount or date, delete the payment and pay again.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-danger btn-sm me-auto" id="cc-payment-delete">Delete payment</button>
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary btn-sm" id="cc-payment-save">Save categories</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" id="bucket-modal" tabindex="-1">
   <div class="modal-dialog">
     <div class="modal-content">
@@ -1643,8 +1672,8 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
 <script>window.SQLJS_BASE = "https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/";</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
-<script src="backend.js?v=33"></script>
-<script src="drive.js?v=33"></script>
-<script src="app.js?v=33"></script>
+<script src="backend.js?v=34"></script>
+<script src="drive.js?v=34"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>

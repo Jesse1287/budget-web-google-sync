@@ -967,8 +967,16 @@ const Backend = {
                 paid_total: round2(st.paidC / 100),
                 last_payment_date: last && last.d ? last.d : null,
                 by_category: this._ccByCategory(st),
-                payments: this.qAll('SELECT id, date, amount FROM cc_payments WHERE card_id=? ORDER BY date DESC, id DESC', [c.id])
-                    .map(p => ({ id: p.id, date: p.date, amount: round2(p.amount) })),
+                payments: this.qAll('SELECT id, date, amount, tx_id FROM cc_payments WHERE card_id=? ORDER BY date DESC, id DESC', [c.id])
+                    .map(p => ({
+                        id: p.id,
+                        date: p.date,
+                        amount: round2(p.amount),
+                        // What the payment came out of. Empty when a period
+                        // close removed the transaction it was written as.
+                        parts: this._ccPaymentParts(p),
+                        editable: !!(p.tx_id && this.q1('SELECT id FROM transactions WHERE id=?', [p.tx_id])),
+                    })),
                 charges: st.charges.map(ch => ({
                     id: ch.id,
                     date: ch.date,
@@ -1173,6 +1181,68 @@ const Backend = {
         };
     },
 
+    _ccPayment(cardId, paymentId) {
+        const p = this.q1('SELECT * FROM cc_payments WHERE id=? AND card_id=?', [paymentId, cardId]);
+        if (!p) throw new Error('that payment is no longer here');
+        return p;
+    },
+
+    // What the payment rows in the budget say it came out of: the split of the
+    // expense it was written as. A payment made before a period close has no
+    // transaction left, so it reports no categories and cannot be re-tagged —
+    // only deleted.
+    _ccPaymentParts(p) {
+        const tx = p.tx_id ? this.q1('SELECT * FROM transactions WHERE id=?', [p.tx_id]) : null;
+        if (!tx) return [];
+        if (tx.category === PARENT_MARKER) {
+            return this.qAll('SELECT category, amount FROM transactions WHERE parent_id=? ORDER BY id', [tx.id])
+                .map(k => ({ category: k.category, amount: round2(Math.abs(k.amount)) }));
+        }
+        return [{ category: tx.category, amount: round2(Math.abs(tx.amount)) }];
+    },
+
+    // Re-tagging a payment moves the money between envelopes without touching
+    // the card: the payment amount, the charges it paid and the ledger row all
+    // stay put. `_deleteTransaction` already removes the log row when the
+    // expense goes, so deleting a payment puts its charges back to unpaid.
+    _ccUpdatePayment(cardId, paymentId, d) {
+        this._ccCard(cardId);
+        const p = this._ccPayment(cardId, paymentId);
+        const tx = p.tx_id ? this.q1('SELECT * FROM transactions WHERE id=?', [p.tx_id]) : null;
+        if (!tx) throw new Error('this payment is from an earlier period, so its transaction is gone — delete it and pay again instead');
+        const amountC = Math.round(round2(p.amount) * 100);
+        const valid = new Set(this.activeCategories());
+        const merged = {};
+        for (const x of (d.parts || [])) {
+            const cents = Math.round(round2(parseFloat(x.amount)) * 100);
+            const cat = String(x.category || '').trim();
+            if (!cat) throw new Error('every part needs a category');
+            if (!valid.has(cat)) throw new Error('"' + cat + '" is not a category any more');
+            if (!Number.isFinite(cents) || cents <= 0) throw new Error('every part needs an amount above zero');
+            merged[cat] = (merged[cat] || 0) + cents;
+        }
+        const keys = Object.keys(merged);
+        if (!keys.length) throw new Error('give the payment at least one category');
+        const sumC = keys.reduce((s, k) => s + merged[k], 0);
+        if (sumC !== amountC) throw new Error('the categories must add up to ' + (amountC / 100).toFixed(2));
+        if (keys.length === 1) {
+            this.run('DELETE FROM transactions WHERE parent_id=?', [tx.id]);
+            this.run('UPDATE transactions SET category=? WHERE id=?', [keys[0], tx.id]);
+        } else {
+            this._applySplit(tx.id, keys.map(k => [merged[k] / 100, k]), 'cc_payment');
+        }
+        return { status: 'ok', parts: keys.map(k => ({ category: k, amount: round2(merged[k] / 100) })) };
+    },
+
+    _ccDeletePayment(cardId, paymentId) {
+        this._ccCard(cardId);
+        const p = this._ccPayment(cardId, paymentId);
+        const tx = p.tx_id ? this.q1('SELECT id FROM transactions WHERE id=?', [p.tx_id]) : null;
+        if (tx) this._deleteTransaction(tx.id);
+        else this.run('DELETE FROM cc_payments WHERE id=?', [paymentId]);
+        return { status: 'ok' };
+    },
+
     // ---- net worth history (one point per month) ----
     _netWorthNow(month) {
         const checking = this.summary().balance;
@@ -1310,6 +1380,7 @@ const Backend = {
             else if (seg[0] === 'savings' && seg[1] === 'buckets') result = this._savingsUpdateBucket(parseInt(seg[2], 10), body);
             else if (seg[0] === 'savings' && seg[1] === 'events') result = this._savingsRetagEvent(parseInt(seg[2], 10), body);
             else if (seg[0] === 'credit-cards' && seg[2] === 'charges') result = this._ccUpdateCharge(parseInt(seg[1], 10), parseInt(seg[3], 10), body);
+            else if (seg[0] === 'credit-cards' && seg[2] === 'payments') result = this._ccUpdatePayment(parseInt(seg[1], 10), parseInt(seg[3], 10), body);
             else if (seg[0] === 'credit-cards') result = this._ccRenameCard(parseInt(seg[1], 10), body);
             else throw new Error('unknown route: ' + route);
             this._dirty();
@@ -1318,6 +1389,7 @@ const Backend = {
             else if (seg[0] === 'paychecks') result = this._deletePaycheck(parseInt(seg[1], 10));
             else if (seg[0] === 'savings' && seg[1] === 'buckets') result = this._savingsDeleteBucket(parseInt(seg[2], 10));
             else if (seg[0] === 'credit-cards' && seg[2] === 'charges') result = this._ccDeleteCharge(parseInt(seg[1], 10), parseInt(seg[3], 10));
+            else if (seg[0] === 'credit-cards' && seg[2] === 'payments') result = this._ccDeletePayment(parseInt(seg[1], 10), parseInt(seg[3], 10));
             else if (seg[0] === 'credit-cards') result = this._ccDeleteCard(parseInt(seg[1], 10));
             else throw new Error('unknown route: ' + route);
             this._dirty();
