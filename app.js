@@ -999,7 +999,17 @@ function editValues() {
 
 function updateEditPartsTotal() {
   const totalC = editValues().reduce((s, p) => s + Math.round(p.amount * 100), 0);
-  $('edit-parts-total').textContent = fmt(totalC / 100);
+  const targetC = Math.round((parseFloat($('edit-amount').value) || 0) * 100);
+  const leftC = targetC - totalC;
+  const el = $('edit-parts-total');
+  el.textContent = fmt(totalC / 100);
+  el.className = leftC === 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+  $('edit-parts-target').textContent = fmt(targetC / 100);
+  const left = $('edit-parts-left');
+  left.textContent = leftC === 0
+    ? '— all split'
+    : (leftC > 0 ? fmt(leftC / 100) + ' left' : fmt(-leftC / 100) + ' over');
+  left.className = leftC === 0 ? 'text-success' : 'text-danger';
 }
 
 async function openEdit(id, d) {
@@ -1009,13 +1019,13 @@ async function openEdit(id, d) {
   $('edit-amount').value = d.a;
   $('edit-desc').value = d.n;
   const isParent = editTarget.head;
-  $('edit-amount').readOnly = isParent; // a split total comes from its parts
+  $('edit-amount').readOnly = false;
   $('edit-cat-wrap').classList.toggle('d-none', isParent);
   if (!isParent) {
     $('edit-cat').innerHTML = categories.map(c => `<option value="${esc(c)}" ${c === d.c ? 'selected' : ''}>${esc(c)}</option>`).join('');
   }
   $('edit-note').textContent = isParent
-    ? 'This is a split/income total. Edit the parts below; the total updates automatically.'
+    ? 'This is a split/income total. If the amount is wrong, fix it above, then make the parts add up to it.'
     : (editTarget.type === 'allocation' ? 'Allocation — amount may be negative for carryovers.' : 'Expense amounts are stored as negative values.');
   if (isParent) {
     const parts = await api('/api/transactions/' + id + '/parts');
@@ -1043,6 +1053,11 @@ async function saveEdit() {
   if (editTarget.head) {
     const parts = editValues().filter(p => p.amount > 0 && p.category);
     if (!parts.length) { alert('Add at least one part.'); return; }
+    const totalC = parts.reduce((s, p) => s + Math.round(p.amount * 100), 0);
+    if (totalC !== Math.round(payload.amount * 100)) {
+      alert('The parts must add up to ' + fmt(payload.amount) + '.');
+      return;
+    }
     payload.parts = parts;
     delete payload.category;
   } else {
@@ -3602,6 +3617,7 @@ $('split-parts').addEventListener('click', e => {
 $('edit-add-part').addEventListener('click', addEditPart);
 $('edit-save').addEventListener('click', saveEdit);
 $('edit-parts-rows').addEventListener('input', updateEditPartsTotal);
+$('edit-amount').addEventListener('input', updateEditPartsTotal);
 $('edit-parts-rows').addEventListener('click', e => {
   const rm = e.target.closest('.edit-part-rm');
   if (rm) { rm.closest('.edit-row').remove(); updateEditPartsTotal(); }
