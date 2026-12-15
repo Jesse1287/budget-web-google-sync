@@ -1449,10 +1449,10 @@ select.tx-cat option { color: var(--bs-body-color); background: var(--bs-body-bg
           <div class="col-12" id="edit-cat-wrap"><label class="form-label small mb-0">Category</label><select class="form-select form-select-sm" id="edit-cat"></select></div>
         </div>
         <div class="d-none" id="edit-parts">
-          <label class="form-label small mb-0">Parts <span class="text-muted">(total updates below)</span></label>
+          <label class="form-label small mb-0">Parts <span class="text-muted">(must add up to the amount above)</span></label>
           <div id="edit-parts-rows"></div>
           <button type="button" class="btn btn-link btn-sm p-0" id="edit-add-part">+ Add part</button>
-          <p class="small mt-1 mb-0">Parts total: <span id="edit-parts-total"></span></p>
+          <p class="small mt-1 mb-0">Parts total: <span id="edit-parts-total"></span> / <span id="edit-parts-target"></span> <span id="edit-parts-left" class="text-muted"></span></p>
         </div>
         <p id="edit-note" class="small text-muted mt-2 mb-0"></p>
       </div>
