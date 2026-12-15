@@ -947,7 +947,16 @@ function splitValues() {
 
 function updateSplitTotal() {
   const totalC = splitValues().reduce((s, p) => s + Math.round(p.amount * 100), 0);
-  $('split-total').textContent = fmt(totalC / 100);
+  const targetC = Math.round(splitTargetAmt * 100);
+  const leftC = targetC - totalC;
+  const el = $('split-total');
+  el.textContent = fmt(totalC / 100);
+  el.className = leftC === 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+  const left = $('split-left');
+  left.textContent = leftC === 0
+    ? '— all split'
+    : (leftC > 0 ? fmt(leftC / 100) + ' left' : fmt(-leftC / 100) + ' over');
+  left.className = leftC === 0 ? 'text-success' : 'text-danger';
 }
 
 async function openSplit(id, desc, amt) {
@@ -2432,9 +2441,15 @@ function ccSplitTotal() {
   const totalC = [...document.querySelectorAll('#cc-split-rows .ccs-amt')]
     .reduce((s, i) => s + Math.round((parseFloat(i.value) || 0) * 100), 0);
   const targetC = ccSplitTarget ? Math.round(ccSplitTarget.amount * 100) : 0;
+  const leftC = targetC - totalC;
   const el = $('cc-split-total');
   el.textContent = fmt(totalC / 100);
-  el.className = totalC === targetC ? 'text-success fw-bold' : 'text-danger fw-bold';
+  el.className = leftC === 0 ? 'text-success fw-bold' : 'text-danger fw-bold';
+  const left = $('cc-split-left');
+  left.textContent = leftC === 0
+    ? '— all split'
+    : (leftC > 0 ? fmt(leftC / 100) + ' left' : fmt(-leftC / 100) + ' over');
+  left.className = leftC === 0 ? 'text-success' : 'text-danger';
 }
 
 async function saveCcSplit() {
@@ -3795,7 +3810,7 @@ window.addEventListener('online', () => {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
     try {
-      const reg = await navigator.serviceWorker.register('sw.js?v=34', { updateViaCache: 'none' });
+      const reg = await navigator.serviceWorker.register('sw.js?v=35', { updateViaCache: 'none' });
       const promptUpdate = () => {
         if (navigator.serviceWorker.controller) $('update-banner').classList.remove('d-none');
       };
